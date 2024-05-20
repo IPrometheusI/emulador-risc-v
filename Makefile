@@ -17,13 +17,9 @@ all: build_run
 
 Build:
 	$(CC) $(S_FILES) -o $(EXEC) $(CC_SDL)
-	
-	
-#build_run: Build
-#	./$(EXEC)
 
 build_run: Build
-	./$(EXEC) > salida.txt
+	./$(EXEC) | head -n 1500000 > salida.txt
 
 clean:
 	rm -f salida
