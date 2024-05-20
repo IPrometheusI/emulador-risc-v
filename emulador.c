@@ -472,13 +472,13 @@ void add(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_
     char rd[6];  // Array para rd, igual que rs1 y rs2
 
     // Extrae rs1, rs2 y rd de la línea específica basada en tus suposiciones sobre la ubicación de estos en la cadena
-    strncpy(rs1, lineas[numero_linea] + 7, 5);  // Ajusta los índices según el formato de tus líneas
-    rs1[5] = '\0'; // Asegura el carácter nulo al final
-
-    strncpy(rs2, lineas[numero_linea] + 13, 5); // Ajusta los índices según el formato de tus líneas
+    strncpy(rs2, lineas[numero_linea] + 7, 5);  // Ajusta los índices según el formato de tus líneas
     rs2[5] = '\0'; // Asegura el carácter nulo al final
 
-    strncpy(rd, lineas[numero_linea] + 19, 5); // Ajusta los índices según el formato de tus líneas
+    strncpy(rs1, lineas[numero_linea] + 12, 5); // Ajusta los índices según el formato de tus líneas
+    rs1[5] = '\0'; // Asegura el carácter nulo al final
+
+    strncpy(rd, lineas[numero_linea] + 20, 5); // Ajusta los índices según el formato de tus líneas
     rd[5] = '\0'; // Asegura el carácter nulo al final
 
     // Buscar los registros en la tabla hash
@@ -512,14 +512,17 @@ void sub(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_
     char rs2[6]; // Array para rs2, igual que rs1
     char rd[6];  // Array para rd, igual que rs1 y rs2
 
-    // Extrae rs1, rs2 y rd de la línea específica basada en tus suposiciones sobre la ubicación de estos en la cadena
-    strncpy(rs1, lineas[numero_linea] + 7, 5);  // Ajusta los índices según el formato de tus líneas
-    rs1[5] = '\0'; // Asegura el carácter nulo al final
+    printf("Procesando línea %d: %s\n", numero_linea+3, lineas[numero_linea]);  // Añade \n para mejor formato
 
-    strncpy(rs2, lineas[numero_linea] + 13, 5); // Ajusta los índices según el formato de tus líneas
+
+    // Extrae rs1, rs2 y rd de la línea específica basada en tus suposiciones sobre la ubicación de estos en la cadena
+    strncpy(rs2, lineas[numero_linea] + 7, 5);  // Ajusta los índices según el formato de tus líneas
     rs2[5] = '\0'; // Asegura el carácter nulo al final
 
-    strncpy(rd, lineas[numero_linea] + 19, 5); // Ajusta los índices según el formato de tus líneas
+    strncpy(rs1, lineas[numero_linea] + 12, 5); // Ajusta los índices según el formato de tus líneas
+    rs1[5] = '\0'; // Asegura el carácter nulo al final
+
+    strncpy(rd, lineas[numero_linea] + 20, 5); // Ajusta los índices según el formato de tus líneas
     rd[5] = '\0'; // Asegura el carácter nulo al final
 
     // Buscar los registros en la tabla hash
@@ -529,13 +532,18 @@ void sub(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_
 
     if (data_rs1 && data_rs2 && data_rd) {
         // Realizar la operación sub
+
+        printf("Valores originales: rs1[%s](%d)  y  rs1[%s](%d)\n",data_rs1->mnemonic,
+            data_rs1->value, data_rs2->mnemonic, data_rs2->value);
+
         int result = data_rs1->value - data_rs2->value;
+        printf("El resultado es: %d\n",result);
 
         // Actualizar el valor en el registro rd
         data_rd->value = result;
 
 
-        printf("Operación Sub: %s(%d) + %s(%d) = %s(%d)\n\n",
+        printf("Operación Sub: %s(%d) - %s(%d) = %s(%d)\n\n",
                data_rs1->mnemonic, data_rs1->value,
                data_rs2->mnemonic, data_rs2->value,
                data_rd->mnemonic, data_rd->value);
@@ -553,6 +561,10 @@ int jal(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
 
     char rd[6];  // Array para rd
     char imm[21];  // Array para el valor inmediato, 20 bits + 1 para el carácter nulo
+
+    
+    printf("Procesando línea %d: %s\n", numero_linea+3, lineas[numero_linea]);  // Añade \n para mejor formato
+
 
     strncpy(rd, lineas[numero_linea] + 20, 5); // Extrae rd
     rd[5] = '\0';  // Asegura el carácter nulo al final
@@ -592,7 +604,7 @@ int jal(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
         printf("Jump and Link (JAL): Se actualiza %s a %d y salta a PC = %d\n",
 
                data_rd->mnemonic, result, result + 4);
-                            printf("#########################################################################################\n\n");
+               printf("#########################################################################################\n\n");
 
 
         PC = result;
@@ -736,7 +748,6 @@ int beq(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
 
 
 
-
     // Buscar los registros en la tabla hash
     Estructura_register *data_rs1 = find_register(table, rs1);
     Estructura_register *data_rs2 = find_register(table, rs2);
@@ -745,6 +756,7 @@ int beq(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
     int rs2_value = data_rs2->value;
 
     if (data_rs1 && data_rs2) {
+
         int rs1_value = data_rs1->value;
         int rs2_value = data_rs2->value;
 
@@ -759,6 +771,7 @@ int beq(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
             //IMPORTANTE ese *2, debido a que estamos usando numero de linea en vez de direccion HEX
             return PC;
         } else {
+            printf("El valor de rs1[%s](%d) != rs2[%s](%d)\n",data_rs1->mnemonic,rs1_value,data_rs2->mnemonic, rs2_value);
             PC = PC + 4;
 
             return PC;
@@ -1215,7 +1228,7 @@ void instruction_s(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Di
 
 
     
-        printf("Procesando línea %d: %s", numero_linea, lineas[numero_linea]);
+        printf("Procesando línea %d: %s", numero_linea + 3, lineas[numero_linea]);
         
         // Copia los últimos 7 caracteres de la línea en la variable opcode
         strncpy(rs2, lineas[numero_linea] + 7, 5);
@@ -1260,14 +1273,15 @@ void instruction_s(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Di
         
 }
 
-void instruction_sb(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *registerTable, char *nemonico) {
+void instruction_sb(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *registerTable, 
+    char *nemonico) {
     char rs2[6];
     char rs1[6];
     char imm[13]; 
 
         //beq, bge, blt, bne
 
-        printf("Procesando línea %d: %s\n", numero_linea, lineas[numero_linea]);  // Añade \n para mejor formato
+        printf("Procesando línea %d: %s\n", numero_linea+3, lineas[numero_linea]);  // Añade \n para mejor formato
 
         strncpy(rs2, lineas[numero_linea] + 7, 5);  // Asume que los bits de rs2 empiezan en la posición 7
         rs2[5] = '\0';
@@ -1295,7 +1309,6 @@ void instruction_sb(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, D
 
 
         if (strcmp(nemonico, "beq") == 0){
-
             beq(lineas, numero_linea, registerTable, rs1, rs2, immediate);
 
         }
@@ -1313,6 +1326,10 @@ void instruction_sb(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, D
         else if (strcmp(nemonico, "bne") == 0){
             bne(lineas, numero_linea, registerTable, rs1, rs2, immediate);
             
+        }
+
+        else {
+            printf("Mnemónico no reconocido: '%s'\n", nemonico);  // Diagnóstico para mnemónicos no reconocidos
         }
 
     
@@ -1392,7 +1409,7 @@ void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH], InstructionDiccionario *
     //1641
     for (int i = 0; i < 5000; i++) {
         printf("PC actual de validator es: %d\n", PC);
-        sleep(1);
+        //sleep(1);
    
         //PC = PC + (i*4);
 
@@ -1466,7 +1483,7 @@ void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH], InstructionDiccionario *
                 char *tipo_instruccion = data_instruction->instrType;
 
                 if (strcmp(tipo_instruccion, "R") == 0) {
-                    instruction_r(lineas, i, registerTable, data_instruction->instrMnemonic);
+                    instruction_r(lineas, i, registerTable, instruccion);
                     i = (PC-text_init)/4-1;
 
 
@@ -1474,14 +1491,14 @@ void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH], InstructionDiccionario *
                 }
 
                 else if (strcmp(tipo_instruccion, "I") == 0) {
-                    instruction_i(lineas, i, registerTable, data_instruction->instrMnemonic, dataTable);
+                    instruction_i(lineas, i, registerTable, instruccion, dataTable);
                     i = (PC-text_init)/4-1;
 
 
                 }
 
                 else if (strcmp(tipo_instruccion, "S") == 0) {
-                    instruction_s(lineas, i, registerTable, data_instruction->instrMnemonic, dataTable);
+                    instruction_s(lineas, i, registerTable, instruccion, dataTable);
                     i = (PC-text_init)/4-1;
 
 
@@ -1489,7 +1506,9 @@ void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH], InstructionDiccionario *
                 }
 
                 else if (strcmp(tipo_instruccion, "SB") == 0) {
-                    instruction_sb(lineas, i, registerTable, data_instruction->instrMnemonic);
+                    instruction_sb(lineas, i, registerTable, instruccion);
+                    i = (PC-text_init)/4-1;
+
 
                 }
 
