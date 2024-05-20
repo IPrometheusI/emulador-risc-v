@@ -7,12 +7,16 @@
 #include <limits.h>
 
 
-#define SCREEN_WIDTH 512	//window height
-#define SCREEN_HEIGHT 256	//window width
+#define SCREEN_WIDTH 64	//window height
+#define SCREEN_HEIGHT 32	//window width
 
 #define MAX_LINE_LENGTH 100
 #define MAX_LINES 10000
+#define text_init 4194304
 
+#define MAX_DATA_LENGTH 100
+#define MAX_DATA 10000
+#define data_init_dir 268500992
 
 #define OPCODE_FUNC3_LENGTH 11  // 7 bits de opcode + 3 bits de func3 + 1 para el carácter nulo
 int R = 0;
@@ -27,8 +31,11 @@ int activate_jal = 0;
 int activate_lui = 0;
 int activate_auipc = 0;
 
-//int PC = 4194304;
-int PC = 0;
+int PC = 4194304;
+//int PC = 0;
+int linea = 0;
+
+int create_data = 0;
 
 
 
@@ -43,64 +50,62 @@ int numero_linea;
 typedef struct {
     char *mnemonic;
     int value;
-} Data;
+} Estructura_register;
 
 // Estructura para el par clave-valor
 typedef struct {
     char *identificador_binario; // Usamos una cadena como clave binaria
-    Data data;
+    Estructura_register Estructura_register;
 } KeyValuePair;
 
-// Nodo de la lista enlazada para manejar colisiones
-typedef struct Node {
+// Para registros
+typedef struct NodeRegister {
     KeyValuePair pair;
-    struct Node *next;
-} Node;
+    struct NodeRegister *next;
+} NodeRegister;
 
 // Estructura de la tabla hash
 typedef struct {
-    Node **buckets;
+    NodeRegister **buckets;
     int size;
-} Diccionario;
+} Diccionario_registros;
 
 // Función de hash simple basada en la suma de caracteres de la cadena clave
-unsigned int hash(char *identificador_binario, int tableSize) {
+// Función de hash para registros
+unsigned int hashRegister(char *identificador_binario, int tableSize) {
     unsigned long hash = 5381;
     int c;
     while ((c = *identificador_binario++))
-        hash = ((hash << 5) + hash) + c; /* hash * 33 + c */
+        hash = ((hash << 5) + hash) + c; // hash * 33 + c
     return hash % tableSize;
 }
-
 // Crear una tabla hash
-Diccionario *createHashTable(int size) {
-    Diccionario *table = (Diccionario *)malloc(sizeof(Diccionario));
+Diccionario_registros *createHashTable_register(int size) {
+    Diccionario_registros *table = (Diccionario_registros *)malloc(sizeof(Diccionario_registros));
     table->size = size;
-    table->buckets = (Node **)malloc(sizeof(Node *) * size);
+    table->buckets = (NodeRegister **)malloc(sizeof(NodeRegister *) * size);
     for (int i = 0; i < size; i++) {
         table->buckets[i] = NULL;
     }
     return table;
 }
-
 // Insertar un nuevo nodo en la tabla hash
-void insert(Diccionario *table, char *identificador_binario, char *mnemonic, int value) {
-    unsigned int index = hash(identificador_binario, table->size);
-    Node *newNode = (Node *)malloc(sizeof(Node));
+void insert_register(Diccionario_registros *table, char *identificador_binario, char *mnemonic, int value) {
+    unsigned int index = hashRegister(identificador_binario, table->size);
+    NodeRegister *newNode = (NodeRegister *)malloc(sizeof(NodeRegister));
     newNode->pair.identificador_binario = strdup(identificador_binario);
-    newNode->pair.data.mnemonic = strdup(mnemonic);
-    newNode->pair.data.value = value;
+    newNode->pair.Estructura_register.mnemonic = strdup(mnemonic);
+    newNode->pair.Estructura_register.value = value;
     newNode->next = table->buckets[index];
     table->buckets[index] = newNode;
 }
-
 // Buscar un nodo en la tabla hash
-Data *find(Diccionario *table, char *identificador_binario) {
-    unsigned int index = hash(identificador_binario, table->size);
-    Node *node = table->buckets[index];
+Estructura_register *find_register(Diccionario_registros *table, char *identificador_binario) {
+unsigned int index = hashRegister(identificador_binario, table->size);
+    NodeRegister *node = table->buckets[index];
     while (node) {
         if (strcmp(node->pair.identificador_binario, identificador_binario) == 0) {
-            return &node->pair.data;
+            return &node->pair.Estructura_register;
         }
         node = node->next;
     }
@@ -108,14 +113,14 @@ Data *find(Diccionario *table, char *identificador_binario) {
 }
 
 // Liberar memoria de la tabla hash
-void freeHashTable(Diccionario *table) {
+void freeHashTable_register(Diccionario_registros *table) {
     for (int i = 0; i < table->size; i++) {
-        Node *node = table->buckets[i];
+        NodeRegister *node = table->buckets[i];
         while (node) {
-            Node *temp = node;
+            NodeRegister *temp = node;
             node = node->next;
             free(temp->pair.identificador_binario);
-            free(temp->pair.data.mnemonic);
+            free(temp->pair.Estructura_register.mnemonic);
             free(temp);
         }
     }
@@ -124,39 +129,39 @@ void freeHashTable(Diccionario *table) {
 }
 
 
-void fillRegisterTable(Diccionario *table) {
-    insert(table, "00000", "zero", 0);
-    insert(table, "00001", "ra", 0);
-    insert(table, "00010", "sp", 0);
-    insert(table, "00011", "gp", 0);
-    insert(table, "00100", "tp", 0);
-    insert(table, "00101", "t0", 0);
-    insert(table, "00110", "t1", 0);
-    insert(table, "00111", "t2", 0);
-    insert(table, "01000", "s0/fp", 0);
-    insert(table, "01001", "s1", 0);
-    insert(table, "01010", "a0", 0);
-    insert(table, "01011", "a1", 0);
-    insert(table, "01100", "a2", 0);
-    insert(table, "01101", "a3", 0);
-    insert(table, "01110", "a4", 0);
-    insert(table, "01111", "a5", 0);
-    insert(table, "10000", "a6", 0);
-    insert(table, "10001", "a7", 0);
-    insert(table, "10010", "s2", 0);
-    insert(table, "10011", "s3", 0);
-    insert(table, "10100", "s4", 0);
-    insert(table, "10101", "s5", 0);
-    insert(table, "10110", "s6", 0);
-    insert(table, "10111", "s7", 0);
-    insert(table, "11000", "s8", 0);
-    insert(table, "11001", "s9", 0);
-    insert(table, "11010", "s10", 0);
-    insert(table, "11011", "s11", 0);
-    insert(table, "11100", "t3", 0);
-    insert(table, "11101", "t4", 0);
-    insert(table, "11110", "t5", 0);
-    insert(table, "11111", "t6", 0);
+void fillRegisterTable(Diccionario_registros *table) {
+    insert_register(table, "00000", "zero", 0);
+    insert_register(table, "00001", "ra", 0);
+    insert_register(table, "00010", "sp", 0);
+    insert_register(table, "00011", "gp", 0);
+    insert_register(table, "00100", "tp", 0);
+    insert_register(table, "00101", "t0", 0);
+    insert_register(table, "00110", "t1", 0);
+    insert_register(table, "00111", "t2", 0);
+    insert_register(table, "01000", "s0/fp", 0);
+    insert_register(table, "01001", "s1", 0);
+    insert_register(table, "01010", "a0", 0);
+    insert_register(table, "01011", "a1", 0);
+    insert_register(table, "01100", "a2", 0);
+    insert_register(table, "01101", "a3", 0);
+    insert_register(table, "01110", "a4", 0);
+    insert_register(table, "01111", "a5", 0);
+    insert_register(table, "10000", "a6", 0);
+    insert_register(table, "10001", "a7", 0);
+    insert_register(table, "10010", "s2", 0);
+    insert_register(table, "10011", "s3", 0);
+    insert_register(table, "10100", "s4", 0);
+    insert_register(table, "10101", "s5", 0);
+    insert_register(table, "10110", "s6", 0);
+    insert_register(table, "10111", "s7", 0);
+    insert_register(table, "11000", "s8", 0);
+    insert_register(table, "11001", "s9", 0);
+    insert_register(table, "11010", "s10", 0);
+    insert_register(table, "11011", "s11", 0);
+    insert_register(table, "11100", "t3", 0);
+    insert_register(table, "11101", "t4", 0);
+    insert_register(table, "11110", "t5", 0);
+    insert_register(table, "11111", "t6", 0);
 }
 
 
@@ -303,11 +308,122 @@ void fillInstructionTable(InstructionDiccionario *table) {
     insertInstruction(table, "1110011000", "ecall", "I");
 }
 
+//······························Creacion del .data······································
+
+// Estructura para el par clave-valor
+typedef struct {
+    int direccion;
+    int valor;
+    int linea;  // Agregamos el campo linea
+} estructura_data;
+
+// Para datos
+typedef struct NodeData {
+    estructura_data acceso;
+    struct NodeData *next;
+} NodeData;
+
+
+// Estructura de la tabla hash
+typedef struct {
+    NodeData **buckets;
+    int size;
+} DiccionarioData;
+
+// Función de hash simple basada en el valor de la clave
+// Función de hash para datos
+unsigned int hashData(int direccion, int tableSize) {
+    return direccion % tableSize;
+}
+// Crear una tabla hash
+DiccionarioData *createHashTable_data(int size) {
+    DiccionarioData *table = (DiccionarioData *)malloc(sizeof(DiccionarioData));
+    table->size = size;
+    table->buckets = (NodeData **)malloc(sizeof(NodeData *) * size);
+    for (int i = 0; i < size; i++) {
+        table->buckets[i] = NULL;
+    }
+    return table;
+}
+
+// Insertar un nuevo nodo en la tabla hash
+void insert_data(DiccionarioData *table, int direccion, int valor, int linea) {
+    unsigned int index = hashData(direccion, table->size);
+    NodeData *newNode = (NodeData *)malloc(sizeof(NodeData));
+    newNode->acceso.direccion = direccion;
+    newNode->acceso.valor = valor;
+    newNode->acceso.linea = linea;
+    newNode->next = table->buckets[index];
+    table->buckets[index] = newNode;
+}
 
 
 
+// Buscar un nodo en la tabla hash
+estructura_data *find_data(DiccionarioData *table, int direccion) {
+    unsigned int index = hashData(direccion, table->size);
+    NodeData *node = table->buckets[index];
+    while (node) {
+        if (node->acceso.direccion == direccion) {
+            return &(node->acceso);  // Devuelve el puntero a la estructura estructura_data
+        }
+        node = node->next;
+    }
+    return NULL;  // Indica que no se encontró la clave
+}
 
 
+// Liberar memoria de la tabla hash
+void freeHashTable_data(DiccionarioData *table) {
+    for (int i = 0; i < table->size; i++) {
+        NodeData *node = table->buckets[i];
+        while (node) {
+            NodeData *temp = node;
+            node = node->next;
+            free(temp);
+        }
+    }
+    free(table->buckets);
+    free(table);
+}
+
+
+// Leer datos del archivo
+int leerData(char data[MAX_DATA][MAX_DATA_LENGTH]) {
+    FILE *archivo;
+    int num_data = 0;
+
+    archivo = fopen("data_bin.txt", "r");
+    if (archivo == NULL) {
+        fprintf(stderr, "Error al abrir el archivo.\n");
+        return -1;
+    }
+
+    while (fgets(data[num_data], MAX_DATA_LENGTH, archivo)) {
+        // Eliminar el salto de línea al final de cada línea leída
+        data[num_data][strcspn(data[num_data], "\n")] = '\0';
+        num_data++;
+        if (num_data >= MAX_DATA) {
+            fprintf(stderr, "Se ha alcanzado el máximo de líneas permitido.\n");
+            break;
+        }
+    }
+
+    fclose(archivo);
+    return num_data;
+}
+
+
+// Imprimir todo el diccionario
+void printDictionary_data(DiccionarioData *table) {
+    for (int i = 0; i < table->size; i++) {
+        NodeData *node = table->buckets[i];
+        while (node) {
+            printf("Linea: %d, Direccion: %d, Valor: %d\n", node->acceso.linea, node->acceso.direccion, node->acceso.valor);
+            node = node->next;
+        }
+    }
+}
 
 
 
@@ -342,7 +458,13 @@ int leerArchivo(char lineas[MAX_LINES][MAX_LINE_LENGTH]) {
     return num_lineas;
 }
 
-void add(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario *table) {
+
+
+
+//###############################################       Instruccion        ####################################################################################################################
+
+
+void add(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table) {
     char rs1[6]; // Array para rs1, 5 caracteres para el registro + '\0'
     char rs2[6]; // Array para rs2, igual que rs1
     char rd[6];  // Array para rd, igual que rs1 y rs2
@@ -358,9 +480,9 @@ void add(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario 
     rd[5] = '\0'; // Asegura el carácter nulo al final
 
     // Buscar los registros en la tabla hash
-    Data *data_rs1 = find(table, rs1);
-    Data *data_rs2 = find(table, rs2);
-    Data *data_rd = find(table, rd);
+    Estructura_register *data_rs1 = find_register(table, rs1);
+    Estructura_register *data_rs2 = find_register(table, rs2);
+    Estructura_register *data_rd = find_register(table, rd);
 
     if (data_rs1 && data_rs2 && data_rd) {
         // Realizar la operación add
@@ -368,11 +490,11 @@ void add(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario 
 
         // Actualizar el valor en el registro rd
         data_rd->value = result;
-                printf("#########################################################################################\n");
         printf("Operación ADD: %s(%d) + %s(%d) = %s(%d)\n\n",
                data_rs1->mnemonic, data_rs1->value,
                data_rs2->mnemonic, data_rs2->value,
                data_rd->mnemonic, data_rd->value);
+        PC = PC + 4;
     } else {
         // Si alguno de los registros no se encuentra, informar el error
         if (!data_rs1) printf("Registro no encontrado: %s\n", rs1);
@@ -382,7 +504,7 @@ void add(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario 
 }
 
 
-void sub(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario *table){
+void sub(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table){
 
     char rs1[6]; // Array para rs1, 5 caracteres para el registro + '\0'
     char rs2[6]; // Array para rs2, igual que rs1
@@ -399,9 +521,9 @@ void sub(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario 
     rd[5] = '\0'; // Asegura el carácter nulo al final
 
     // Buscar los registros en la tabla hash
-    Data *data_rs1 = find(table, rs1);
-    Data *data_rs2 = find(table, rs2);
-    Data *data_rd = find(table, rd);
+    Estructura_register *data_rs1 = find_register(table, rs1);
+    Estructura_register *data_rs2 = find_register(table, rs2);
+    Estructura_register *data_rd = find_register(table, rd);
 
     if (data_rs1 && data_rs2 && data_rd) {
         // Realizar la operación sub
@@ -409,13 +531,13 @@ void sub(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario 
 
         // Actualizar el valor en el registro rd
         data_rd->value = result;
-                printf("#########################################################################################\n");
 
 
         printf("Operación Sub: %s(%d) + %s(%d) = %s(%d)\n\n",
                data_rs1->mnemonic, data_rs1->value,
                data_rs2->mnemonic, data_rs2->value,
                data_rd->mnemonic, data_rd->value);
+        PC = PC + 4;
     } else {
         // Si alguno de los registros no se encuentra, informar el error
         if (!data_rs1) printf("Registro no encontrado: %s\n", rs1);
@@ -425,7 +547,7 @@ void sub(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario 
 
 }
 
-int jal(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario *table, int PC){
+int jal(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table){
 
     char rd[6];  // Array para rd
     char imm[21];  // Array para el valor inmediato, 20 bits + 1 para el carácter nulo
@@ -456,22 +578,25 @@ int jal(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario *
     printf("Inmediato convertido a decimal: %ld\n", immediate);
 
     // Buscar los registros en la tabla hash
-    Data *data_rd = find(table, rd);
+    Estructura_register *data_rd = find_register(table, rd);
 
     if (data_rd) {
         // Realizar la operación JAL
         int result = PC + immediate;
 
         // Actualizar el valor en el registro rd
-        data_rd->value = result;
+        data_rd->value = result+4;
 
         printf("Jump and Link (JAL): Se actualiza %s a %d y salta a PC = %d\n",
 
-               data_rd->mnemonic, result, PC);
+               data_rd->mnemonic, result, result + 4);
                             printf("#########################################################################################\n\n");
 
 
-        return result;  // Devuelve el nuevo valor de PC
+        PC = PC + result;
+
+        return PC;  // Devuelve el nuevo valor de PC
+
     } else {
         // Si el registro rd no se encuentra, informar el error
         printf("Registro no encontrado: %s\n", rd);
@@ -479,7 +604,7 @@ int jal(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario *
     }
 }
 
-int lui(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario *table, int PC){
+int lui(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table){
     char rd[6];
     char imm[21]; // Espacio para 20 bits más el carácter nulo
 
@@ -507,12 +632,12 @@ int lui(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario *
     printf("Carga Superior Inmediata (LUI): Valor inmediato después del desplazamiento = %ld\n", immediate);
 
     // Buscar registro en la tabla
-    Data *data_rd = find(table, rd);
+    Estructura_register *data_rd = find_register(table, rd);
     if (data_rd) {
         // Actualizar el valor en el registro rd
         data_rd->value = immediate;
         printf("LUI: Se actualiza %s a %ld\n\n", data_rd->mnemonic, immediate);
-                            printf("#########################################################################################\n");
+        PC = PC + 4;
 
     } else {
         // Registro no encontrado
@@ -522,7 +647,7 @@ int lui(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario *
     return PC; // Retorna el PC, aunque en LUI normalmente no cambia
 }
 
-int auipc(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario *table, int PC){
+int auipc(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table){
 
     char rd[6];
     char imm[21]; // Espacio para 20 bits más el carácter nulo
@@ -542,7 +667,6 @@ int auipc(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario
     if (imm[0] == '1') {
         immediate |= (-1L << 20);
     }
-                    printf("#########################################################################################\n");
 
     printf("El inmediato del AUIPC es: %ld\n", immediate);
 
@@ -552,11 +676,14 @@ int auipc(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario
     printf("(AUIPC): Valor inmediato después del desplazamiento = %ld\n", immediate);
 
     // Buscar registro en la tabla
-    Data *data_rd = find(table, rd);
+    Estructura_register *data_rd = find_register(table, rd);
     if (data_rd) {
         // Actualizar el valor en el registro rd
         data_rd->value = immediate + PC;
         printf("AUIPC: Se actualiza %s a %ld\n", data_rd->mnemonic, immediate);
+        printf("El valor de PC en AUIPC es de: %d\n", PC);
+        PC = PC + 4;
+
     } else {
         // Registro no encontrado
         printf("Registro no encontrado: %s\n", rd);
@@ -566,48 +693,412 @@ int auipc(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario
 
 }
 
-//###############################################         Tipo de Instruccion        ####################################################################################################################
 
-void instruction_r(char lineas[MAX_LINES][MAX_LINE_LENGTH] ){
+//#################################################FIN DE INSTRUCCIONES QUEMADAS##############################################################################################
+
+void addi(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table, char *rs1, char *rd, int imm_value){
+
+
+
+    // Buscar los registros en la tabla hash
+    Estructura_register *data_rs1 = find_register(table, rs1);
+    Estructura_register *data_rd = find_register(table, rd);
+
+    if (data_rs1 && data_rd) {
+        // Realizar la operación addi
+        int result = data_rs1->value + imm_value;
+
+        // Actualizar el valor en el registro rd
+        data_rd->value = result;
+        printf("#########################################################################################\n");
+
+
+        printf("Operación Addi: %s(%d) + %d = %s(%d)\n\n",
+               data_rs1->mnemonic, data_rs1->value,
+               imm_value,
+               data_rd->mnemonic, data_rd->value);
+        PC = PC + 4;
+
+    } else {
+        // Si alguno de los registros no se encuentra, informar el error
+        if (!data_rs1) printf("Registro no encontrado: %s\n", rs1);
+        if (!data_rd) printf("Registro no encontrado: %s\n", rd);
+    }
+
+
+}
+
+
+int beq(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table){
+
+
+    char rs1[6];
+    char rs2[6];
+    char imm[13];
+
+    int imm_value = (int) strtol (imm, NULL, 2);
+
+    // Buscar los registros en la tabla hash
+    Estructura_register *data_rs1 = find_register(table, rs1);
+    Estructura_register *data_rs2 = find_register(table, rs2);
+
+    int rs1_value = data_rs1->value;
+    int rs2_value = data_rs2->value;
+
+    if (data_rs1 && data_rs2) {
+        int rs1_value = data_rs1->value;
+        int rs2_value = data_rs2->value;
+
+        if (rs1_value == rs2_value) {
+            
+            printf("El valor de PC antes del beq es: %d\n", PC);
+
+            PC = PC + imm_value * 2; 
+            printf("El valor de PC despues del beq es: %d\n", PC);
+
+
+            //IMPORTANTE ese *2, debido a que estamos usando numero de linea en vez de direccion HEX
+            return PC;
+        } else {
+            PC = PC + 4;
+
+            return PC;
+        }
+    } else {
+        // Si alguno de los registros no se encuentra, informar el error
+        if (!data_rs1) printf("Registro no encontrado: %s\n", rs1);
+        if (!data_rs2) printf("Registro no encontrado: %s\n", rs2);
+        return -1; // Retorno un valor de error cuando no se encuentran los registros
+    }
+}
+
+
+
+int bge (char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table){
+
+    char rs1[6];
+    char rs2[6];
+    char imm[13];
+
+    int imm_value = (int) strtol (imm, NULL, 2);
+
+    // Buscar los registros en la tabla hash
+    Estructura_register *data_rs1 = find_register(table, rs1);
+    Estructura_register *data_rs2 = find_register(table, rs2);
+
+    int rs1_value = data_rs1->value;
+    int rs2_value = data_rs2->value;
+
+    if (data_rs1 && data_rs2) {
+        int rs1_value = data_rs1->value;
+        int rs2_value = data_rs2->value;
+
+        if (rs1_value >= rs2_value) {
+            
+            printf("El valor de PC antes del bge es: %d\n", PC);
+
+            PC = PC + imm_value * 2; 
+            printf("El valor de PC despues del bge es: %d\n", PC);
+
+
+            //IMPORTANTE ese *2, debido a que estamos usando numero de linea en vez de direccion HEX
+            return PC;
+        } else {
+            PC = PC + 4;
+
+            return PC;
+        }
+    } else {
+        // Si alguno de los registros no se encuentra, informar el error
+        if (!data_rs1) printf("Registro no encontrado: %s\n", rs1);
+        if (!data_rs2) printf("Registro no encontrado: %s\n", rs2);
+        return -1; // Retorno un valor de error cuando no se encuentran los registros
+    }
+}
+
+
+
+
+
+
+
+int blt(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table){
+
+    char rs1[6];
+    char rs2[6];
+    char imm[13];
+
+    int imm_value = (int) strtol (imm, NULL, 2);
+
+    // Buscar los registros en la tabla hash
+    Estructura_register *data_rs1 = find_register(table, rs1);
+    Estructura_register *data_rs2 = find_register(table, rs2);
+
+    int rs1_value = data_rs1->value;
+    int rs2_value = data_rs2->value;
+
+    if (data_rs1 && data_rs2) {
+        int rs1_value = data_rs1->value;
+        int rs2_value = data_rs2->value;
+
+        if (rs1_value < rs2_value) {
+            
+            printf("El valor de PC antes del blt es: %d\n", PC);
+
+            PC = PC + imm_value * 2; 
+            printf("El valor de PC despues del blt es: %d\n", PC);
+
+
+            //IMPORTANTE ese *2, debido a que estamos usando numero de linea en vez de direccion HEX
+            return PC;
+        } else {
+            PC = PC + 4;
+
+            return PC;
+        }
+    } else {
+        // Si alguno de los registros no se encuentra, informar el error
+        if (!data_rs1) printf("Registro no encontrado: %s\n", rs1);
+        if (!data_rs2) printf("Registro no encontrado: %s\n", rs2);
+        return -1; // Retorno un valor de error cuando no se encuentran los registros
+    }
+
+
+}
+
+
+
+int bne (char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table){
+
+    char rs1[6];
+    char rs2[6];
+    char imm[13];
+
+    int imm_value = (int) strtol (imm, NULL, 2);
+
+    // Buscar los registros en la tabla hash
+    Estructura_register *data_rs1 = find_register(table, rs1);
+    Estructura_register *data_rs2 = find_register(table, rs2);
+
+    int rs1_value = data_rs1->value;
+    int rs2_value = data_rs2->value;
+
+    if (data_rs1 && data_rs2) {
+        int rs1_value = data_rs1->value;
+        int rs2_value = data_rs2->value;
+
+        if (rs1_value != rs2_value) {
+            
+            printf("El valor de PC antes del bne es: %d\n", PC);
+
+            PC = PC + imm_value * 2; 
+            printf("El valor de PC despues del bne es: %d\n", PC);
+
+
+            //IMPORTANTE ese *2, debido a que estamos usando numero de linea en vez de direccion HEX
+            return PC;
+        } else {
+            PC = PC + 4;
+
+            return PC;
+        }
+    } else {
+        // Si alguno de los registros no se encuentra, informar el error
+        if (!data_rs1) printf("Registro no encontrado: %s\n", rs1);
+        if (!data_rs2) printf("Registro no encontrado: %s\n", rs2);
+        return -1; // Retorno un valor de error cuando no se encuentran los registros
+    }
+}
+
+
+
+
+//  IMPORTANTE No sabemos que hacer todavia con este ecall
+//void ecall(){}
+
+void lw (char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table, char *rs1, char *rd, int imm_value,
+    DiccionarioData *table_data){
+
+    int valor_memoria = 0;
+
+    Estructura_register *data_rs1 = find_register(table, rs1);
+    Estructura_register *data_rd = find_register(table, rd);
+
+    if (data_rs1 == NULL) {
+        printf("Registro no encontrado: %s\n", rs1);
+        return;
+    }
+
+    if (data_rd == NULL) {
+        printf("Registro no encontrado: %s\n", rd);
+        return;
+    }
+
+
+
+    int auipc_result = data_rs1->value;  // Aca esta auipc_result = PC_auipc + auipc_imm*2^(12)
+
+    printf("El auipc_result corresponde a: %d\n", auipc_result); 
+    printf("El valor actual de PC es: %d\n", PC);
+
+    int llave_diccionario = auipc_result + imm_value; 
+
+    //int var = (PC-1) + auipc_result;
+
+    //int direccion = var + imm_value; //acceso al diccionario_data
+
+    //valor_memoria = data_rd->value  //Llave de acceso al Diccionario_registros Estructura_register
+
+
+
+    int linea = ((PC-4)-text_init)/4+4;
+
+    estructura_data *data_memory = find_data(table_data,llave_diccionario);
+    if (data_memory == NULL) {
+            printf("LLave no encontrada: %d\n", llave_diccionario);
+            return;
+        }
+
+    valor_memoria = data_memory->valor;
+
+    data_rd->value = valor_memoria;
+
+
+    printf("Registro %s(%s) es actualizado con el valor %d\n", data_rd->mnemonic,rd, valor_memoria);
+    PC = PC + 4;
+
+
+
+}
+
+
+/*void sw(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table, int PC){
+}
+*/
+
+
+void sll(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table,  char *rs2, char *rs1, char *rd){
+
+
+    // Buscar los registros en la tabla hash
+    Estructura_register *data_rs1 = find_register(table, rs1);
+    Estructura_register *data_rs2 = find_register(table, rs2);
+    Estructura_register *data_rd = find_register(table, rd);
+
+    // Verificar que los registros fueron encontrados
+    if (data_rs1 == NULL || data_rs2 == NULL || data_rd == NULL) {
+        printf("Error: Registro no encontrado.\n");
+        return;
+    }
+
+
+    int rs1_value = data_rs1->value;
+    int rs2_value = data_rs2->value;
+
+    int result = rs1_value << rs2_value;
+
+    int data_rd_2 = result;
+    printf("El shift resultante sera de: %d\n", result);
+
+    PC = PC + 4;
+
+
+}
+
+
+void xor(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table,  char *rs2, char *rs1, char *rd) {
+    Estructura_register *data_rs1 = find_register(table, rs1);
+    Estructura_register *data_rs2 = find_register(table, rs2);
+    Estructura_register *data_rd = find_register(table, rd);
+
+    if (data_rs1 && data_rs2 && data_rd) {
+        int result = data_rs1->value ^ data_rs2->value;
+        data_rd->value = result;
+        printf("Result of XOR: %d\n", result);
+        PC = PC + 4;
+        //validator(lineas, banco_instrucciones, bank_register);
+
+
+    } else {
+        printf("Error: Some register not found.\n");
+    }
+}
+
+void xori(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table,  char *rs1, char *rd, int imm_value) {
+
+    // Extraer los nombres de los registros y el inmediato de la línea
+    // Suponiendo que los registros e inmediato están en un formato específico en la línea
+
+    // Buscar los registros en la tabla hash
+    Estructura_register *data_rs1 = find_register(table, rs1);
+    Estructura_register *data_rd = find_register(table, rd);
+
+    // Verificar que los registros fueron encontrados
+    if (data_rs1 == NULL || data_rd == NULL) {
+        printf("Error: Registro no encontrado.\n");
+        return;
+    }
+
+    // Realizar la operación XOR
+    int rs1_value = data_rs1 -> value;
+    int result = rs1_value ^ imm_value;
+
+    // Asignar el resultado al registro de destino
+    data_rd->value = result;
+    PC = PC + 4;
+
+
+}
+
+
+
+//###############################################         Formato        ####################################################################################################################
+
+void instruction_r(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *registerTable, char *nemonico){
     char rs2[6];
     char rs1[6];
     char rd[6];
     
-    for (int i = 0; i < 1641; i++) {
-        printf("Procesando línea %d: %s", i+1, lineas[i]);
-        
-        // Copia los últimos 7 caracteres de la línea en la variable opcode
-        strncpy(rs2, lineas[i] + 7, 5);
-        rs2[5] = '\0';
-        
-        strncpy(rs1, lineas[i] + 12, 5);
-        rs1[5] = '\0';
-        
-        strncpy(rd, lineas[i] + 20, 5);
-        rd[5] = '\0';
-        
-        printf("rs2 : %s, rs1: %s, rd: %s\n", rs2, rs1, rd);
-        
-        
-        }
+
+    //xor, sll
+    printf("Procesando línea %d: %s", numero_linea+3, lineas[numero_linea]);
+    strncpy(rs2, lineas[numero_linea] + 7, 5);
+    rs2[5] = '\0';
+    strncpy(rs1, lineas[numero_linea] + 12, 5);
+    rs1[5] = '\0';
+    strncpy(rd, lineas[numero_linea] + 20, 5);
+    rd[5] = '\0';
+    
+    printf("rs2 : %s, rs1: %s, rd: %s\n", rs2, rs1, rd);
+
+    if (strcmp(nemonico, "xor") == 0){
+        xor(lineas, numero_linea, registerTable, rs2, rs1, rd);
+    }
+
+    else if (strcmp(nemonico, "sll") == 0){
+        sll(lineas, numero_linea, registerTable, rs2, rs1, rd);
+    }
+
+
 }
 
-void instruction_i(char lineas[MAX_LINES][MAX_LINE_LENGTH] ){
+void instruction_i(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *registerTable, char *nemonico, DiccionarioData *dataTable){
     char rs1[6];
     char imm[13];
     char rd[6];
+
+    //addi, jalr, lw, xori
     
-    for (int i = 0; i < 1641; i++) {
-        printf("Procesando línea %d: %s", i+1, lineas[i]);
+        printf("Procesando línea %d: %s", numero_linea+3, lineas[numero_linea]);
         
         // Copia los últimos 7 caracteres de la línea en la variable opcode
-        strncpy(imm, lineas[i] + 0, 12);
+        strncpy(imm, lineas[numero_linea] + 0, 12);
         imm[12] = '\0';
         
-        strncpy(rs1, lineas[i] + 12, 5);
+        strncpy(rs1, lineas[numero_linea] + 12, 5);
         rs1[5] = '\0';
         
-        strncpy(rd, lineas[i] + 20, 5);
+        strncpy(rd, lineas[numero_linea] + 20, 5);
         rd[5] = '\0';
         
         imm[12] = '\0';  // Asegura el carácter nulo al final
@@ -622,12 +1113,30 @@ void instruction_i(char lineas[MAX_LINES][MAX_LINE_LENGTH] ){
         immediate -= (1L << 20);  // Extiende el signo a 20 bits
         
     }
+        if (strcmp(nemonico, "xori") == 0){
+            xori(lineas, numero_linea, registerTable, rs1, rd, immediate);
+    }
+
+        else if(strcmp(nemonico, "addi") == 0){
+            addi(lineas, numero_linea, registerTable, rs1, rd, immediate);
+
+        }
+
+
+        else if(strcmp(nemonico, "lw") == 0){
+            lw(lineas, numero_linea, registerTable, rs1, rd, immediate, dataTable);
+
+        }
+
+        /*else if(strcmp(nemonico, "jalr") == 0){
+        }*/
+
 
 
         //immediate = immediate * 2;
         
         printf("Inmediato convertido a decimal: %ld\n", immediate);
-        }
+        
 }
 
 void instruction_s(char lineas[MAX_LINES][MAX_LINE_LENGTH] ){
@@ -723,7 +1232,9 @@ void instruction_u(char lineas[MAX_LINES][MAX_LINE_LENGTH] ){
         }
 }
 
+//Esta funcion ademas de lineas, recibira un string con el nombre de la instruccion proveniente de la funcion validator
 void instruction_uj(char lineas[MAX_LINES][MAX_LINE_LENGTH] ){
+
 
     char rd[6];  // Array para rd
     char imm[21];  // Array para el valor inmediato, 20 bits + 1 para el carácter nulo
@@ -760,7 +1271,7 @@ void instruction_uj(char lineas[MAX_LINES][MAX_LINE_LENGTH] ){
 }
 
 
-void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH], InstructionDiccionario *instructionTable, Diccionario *registerTable ) {
+void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH], InstructionDiccionario *instructionTable, Diccionario_registros *registerTable, DiccionarioData *dataTable) {
     char opcode[8]; // Array de 8 caracteres, 7 para el opcode y 1 para el carácter nulo
     char func3[4];  // Array para func3
     char funct7[8]; // Array para funct7, 7 caracteres + nulo
@@ -769,10 +1280,15 @@ void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH], InstructionDiccionario *
     // Procesar las primeras 100 líneas
     //1641
     for (int i = 0; i < 1641; i++) {
-        //PC = i;
-                         //   printf("#########################################################################################\n");
+        printf("PC actual de validator es: %d\n", PC);
+        PC = PC + (i*4);
 
-        printf("Numero de linea:%d\n",i);
+
+        
+        printf("#########################################################################################\n");
+
+
+        printf("Numero de linea:%d\n",i+3);
         //printf("Procesando línea %d: %s", i+1, lineas[i]);
         numero_linea = i;
         // Copia los primeros 7 caracteres de la línea en la variable funct7
@@ -797,16 +1313,20 @@ void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH], InstructionDiccionario *
         // Comienza la validación del opcode
         if (strcmp(opcode, "0010111") == 0) {
             //printf("La operación es: auipc\n\n");
-            auipc(lineas,i,registerTable,PC);
+            auipc(lineas,i,registerTable);
 
         } else if (strcmp(opcode, "0110111") == 0) {
             //printf("La operación es: lui\n\n");
-            lui(lineas,i,registerTable,PC);
+            lui(lineas,i,registerTable);
+
+
         } else if (strcmp(opcode, "1101111") == 0) {
             printf("La operación es: jal\n");
-            jal(lineas, i, registerTable,PC); // Aquí 0 es el número de línea
+            jal(lineas, i, registerTable); // Aquí 0 es el número de línea
+            PC = PC/2 + 1434;
+            i = (PC-text_init)/4-1;
 
-        } else if (strcmp(opcode, "0110011") == 0) {
+        } else if (strcmp(opcode, "0110011") == 0 && strcmp(func3, "100") != 0 &&  strcmp(func3, "001") != 0) {
             // Distinguir entre 'add' y 'sub' basado en funct7
             if (strcmp(funct7, "0000000") == 0) {
                 //printf("La operación es: add\n\n");
@@ -830,27 +1350,28 @@ void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH], InstructionDiccionario *
                 char *tipo_instruccion = data_instruction->instrType;
 
                 if (strcmp(tipo_instruccion, "R") == 0) {
-                    //ejecuto funcion
+                    instruction_r(lineas, i, registerTable, data_instruction->instrMnemonic);
+
 
                 }
 
                 else if (strcmp(tipo_instruccion, "I") == 0) {
-                    //ejecuto funcion
+                    instruction_i(lineas, i, registerTable, data_instruction->instrMnemonic, dataTable);
 
                 }
 
                 else if (strcmp(tipo_instruccion, "S") == 0) {
-                    //ejecuto funcion
+                    //instruction_s(lineas, i, registerTable, data_instruction->instrMnemonic);
 
                 }
 
                 else if (strcmp(tipo_instruccion, "SB") == 0) {
-                    //ejecuto funcion
+                    //instruction_sb(lineas, i, registerTable, data_instruction->instrMnemonic);
 
                 }
 
                 else if (strcmp(tipo_instruccion, "UJ") == 0) {
-                    //ejecuto funcion
+                    //instruction_uj(lineas, i, registerTable, data_instruction->instrMnemonic);
 
                 }
 
@@ -874,24 +1395,54 @@ int main() {
     int num_lineas = 0;
     num_lineas = leerArchivo(lineas);
 
+    char data[MAX_DATA][MAX_DATA_LENGTH];
+    int num_data = leerData(data);
 
-    Diccionario *bank_register = createHashTable(32);  // Crear la tabla hash con tamaño adecuado
+    if (num_data == -1) {
+        return 1;  // Error al leer el archivo
+    }
+
+    // Crear un diccionario
+    DiccionarioData *diccionario_data = createHashTable_data(1);
+
+    for (int i = 0; i < 1020; i++) {
+    // Verificar la condición para crear datos
+    if (create_data == 0 && i<1020) {
+        // Convertir cada línea leída a un valor entero
+        int valor = (int) strtol(data[i], NULL, 2);
+        int line = 1;
+        // Insertar valores en el diccionario
+        insert_data(diccionario_data, data_init_dir + (4*i), valor, line + i);  // Pasar el número de línea (i + 1)
+    } else {
+        create_data = 1;
+    }
+}
+
+
+  /*  estructura_data *dataEncontrada = find_data(diccionario_data, 268500992);
+    if (dataEncontrada) {
+        printf("Contenido de la direccion 268500992: Valor: %d, Linea: %d\n", dataEncontrada->valor, dataEncontrada->linea);
+    } else {
+        printf("No se encontró un valor para la dirección 268500992.\n");
+    }*/
+
+    Diccionario_registros *bank_register = createHashTable_register(32);  // Crear la tabla hash con tamaño adecuado
     fillRegisterTable(bank_register);  // Llenar la tabla hash con los datos necesarios
 
 
     InstructionDiccionario *banco_instrucciones = createInstructionTable(128);  // Un tamaño mayor para manejar todas las instrucciones
     fillInstructionTable(banco_instrucciones);
 
-    validator(lineas, banco_instrucciones, bank_register);
+    validator(lineas, banco_instrucciones, bank_register, diccionario_data);
 
 
 
     // Usar un ciclo for para recorrer todos los identificadores posibles
    /*for (unsigned int identificador_binario = 0b00000; identificador_binario <= 0b11111; identificador_binario++) {
-        Data *data = find(bank_register, identificador_binario);
-        if (data) {  // Verificar que el dato existe
+        Estructura_register *Estructura_register = find_register(bank_register, identificador_binario);
+        if (Estructura_register) {  // Verificar que el dato existe
             char *binaryKey = toBinary(identificador_binario);
-            printf("Identificador: %s, Mnemónico: %s, Valor: %d\n", binaryKey, data->mnemonic, data->value);
+            printf("Identificador: %s, Mnemónico: %s, Valor: %d\n", binaryKey, Estructura_register->mnemonic, Estructura_register->value);
             free(binaryKey);
         }
     }
@@ -905,7 +1456,10 @@ int main() {
 
     freeInstructionTable(banco_instrucciones);
 
-    freeHashTable(bank_register);  // Liberar los recursos
+    freeHashTable_register(bank_register);  // Liberar los recursos
+
+    freeHashTable_data(diccionario_data);
+
 
 
 
