@@ -299,12 +299,12 @@ void fillInstructionTable(InstructionDiccionario *table) {
     insertInstruction(table, "0111011001", "sllw", "R");
     insertInstruction(table, "0111011101", "srlw", "R");
     insertInstruction(table, "0111011101", "sraw", "R");
-    insertInstruction(table, "1100011000", "beq", "B");
-    insertInstruction(table, "1100011001", "bne", "B");
-    insertInstruction(table, "1100011100", "blt", "B");
-    insertInstruction(table, "1100011101", "bge", "B");
-    insertInstruction(table, "1100011110", "bltu", "B");
-    insertInstruction(table, "1100011111", "bgeu", "B");
+    insertInstruction(table, "1100011000", "beq", "SB");
+    insertInstruction(table, "1100011001", "bne", "SB");
+    insertInstruction(table, "1100011100", "blt", "SB");
+    insertInstruction(table, "1100011101", "bge", "SB");
+    insertInstruction(table, "1100011110", "bltu", "SB");
+    insertInstruction(table, "1100011111", "bgeu", "SB");
     insertInstruction(table, "1100111000", "jalr", "I");
     //insertInstruction(table, "1101111-", "jal", "J"); // No func3
     insertInstruction(table, "1110011000", "ecall", "I");
@@ -727,14 +727,15 @@ void addi(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario
 }
 
 
-int beq(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table){
 
 
-    char rs1[6];
-    char rs2[6];
-    char imm[13];
+int beq(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table, 
+    char *rs1, 
+    char *rs2, 
+    int imm_value){
 
-    int imm_value = (int) strtol (imm, NULL, 2);
+
+
 
     // Buscar los registros en la tabla hash
     Estructura_register *data_rs1 = find_register(table, rs1);
@@ -772,13 +773,12 @@ int beq(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
 
 
 
-int bge (char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table){
+int bge (char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table, 
+    char *rs1, 
+    char *rs2, 
+    int imm_value){
 
-    char rs1[6];
-    char rs2[6];
-    char imm[13];
 
-    int imm_value = (int) strtol (imm, NULL, 2);
 
     // Buscar los registros en la tabla hash
     Estructura_register *data_rs1 = find_register(table, rs1);
@@ -820,13 +820,12 @@ int bge (char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_
 
 
 
-int blt(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table){
+int blt(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table, 
+    char *rs1, 
+    char *rs2, 
+    int imm_value){
 
-    char rs1[6];
-    char rs2[6];
-    char imm[13];
 
-    int imm_value = (int) strtol (imm, NULL, 2);
 
     // Buscar los registros en la tabla hash
     Estructura_register *data_rs1 = find_register(table, rs1);
@@ -866,13 +865,12 @@ int blt(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
 
 
 
-int bne (char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table){
+int bne (char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table, 
+    char *rs1, 
+    char *rs2, 
+    int imm_value){
 
-    char rs1[6];
-    char rs2[6];
-    char imm[13];
 
-    int imm_value = (int) strtol (imm, NULL, 2);
 
     // Buscar los registros en la tabla hash
     Estructura_register *data_rs1 = find_register(table, rs1);
@@ -978,7 +976,7 @@ void sw(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
 
 
 
-    
+
     Estructura_register *data_rs1 = find_register(table, rs1);
     Estructura_register *data_rs2 = find_register(table, rs2);
 
@@ -1247,10 +1245,7 @@ void instruction_s(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Di
 
 
         if (strcmp(nemonico,"sw") == 0){
-
             sw(lineas, numero_linea, registerTable, rs1, rs2, immediate, dataTable);
-
-
         }
 
 
@@ -1265,23 +1260,24 @@ void instruction_s(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Di
         
 }
 
-void instruction_sb(char lineas[MAX_LINES][MAX_LINE_LENGTH]) {
+void instruction_sb(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *registerTable, char *nemonico) {
     char rs2[6];
     char rs1[6];
-    char imm[13];  // Corregido para tener el tamaño adecuado, también se necesita el ; aquí
+    char imm[13]; 
 
-    for (int i = 0; i < 1641; i++) {
-        printf("Procesando línea %d: %s\n", i+1, lineas[i]);  // Añade \n para mejor formato
+        //beq, bge, blt, bne
 
-        strncpy(rs2, lineas[i] + 7, 5);  // Asume que los bits de rs2 empiezan en la posición 7
+        printf("Procesando línea %d: %s\n", numero_linea, lineas[numero_linea]);  // Añade \n para mejor formato
+
+        strncpy(rs2, lineas[numero_linea] + 7, 5);  // Asume que los bits de rs2 empiezan en la posición 7
         rs2[5] = '\0';
 
-        strncpy(rs1, lineas[i] + 12, 5);  // Asume que los bits de rs1 empiezan en la posición 
+        strncpy(rs1, lineas[numero_linea] + 12, 5);  // Asume que los bits de rs1 empiezan en la posición 
         rs1[5] = '\0';
  
-        strncpy(imm, lineas[i] + 0, 7);  // Copia los primeros 7 caracteres
+        strncpy(imm, lineas[numero_linea] + 0, 7);  // Copia los primeros 7 caracteres
         imm[7] = '\0';  // Asegúrate de terminar la cadena
-        strncpy(imm + 7, lineas[i] + 20, 5);  // Copia 5 caracteres desde el índice 21
+        strncpy(imm + 7, lineas[numero_linea] + 20, 5);  // Copia 5 caracteres desde el índice 21
         imm[12] = '\0';  // Finaliza la cadena correctamente
 
         
@@ -1296,46 +1292,76 @@ void instruction_sb(char lineas[MAX_LINES][MAX_LINE_LENGTH]) {
         }
 
         printf("Inmediato convertido a decimal: %ld\n", immediate);
-    }
+
+
+        if (strcmp(nemonico, "beq") == 0){
+
+            beq(lineas, numero_linea, registerTable, rs1, rs2, immediate);
+
+        }
+
+        else if (strcmp(nemonico, "bge") == 0){
+            bge(lineas, numero_linea, registerTable, rs1, rs2, immediate);
+
+        }
+
+        else if (strcmp(nemonico, "blt") == 0){
+            blt(lineas, numero_linea, registerTable, rs1, rs2, immediate);
+            
+        }
+
+        else if (strcmp(nemonico, "bne") == 0){
+            bne(lineas, numero_linea, registerTable, rs1, rs2, immediate);
+            
+        }
+
+    
 }
 
-void instruction_u(char lineas[MAX_LINES][MAX_LINE_LENGTH] ){
+
+
+//IMPORTANTE! En esencia no se utiliza la instruccion de formato U
+void instruction_u(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea ){
     char imm[21];
     char rd[6];
+
+
+
+
     
-    for (int i = 0; i < 1641; i++) {
-        printf("Procesando línea %d: %s", i+1, lineas[i]);
+        printf("Procesando línea %d: %s", numero_linea, lineas[numero_linea]);
               
-        strncpy(imm, lineas[i] + 0, 20);
+        strncpy(imm, lineas[numero_linea] + 0, 20);
         imm[20] = '\0';
         
-        strncpy(rd, lineas[i] + 20, 5);
+        strncpy(rd, lineas[numero_linea] + 20, 5);
         rd[5] = '\0';       
 
         printf("rd : %s, imm: %s\n", rd, imm);
                
-        }
+        
 }
 
 //Esta funcion ademas de lineas, recibira un string con el nombre de la instruccion proveniente de la funcion validator
-void instruction_uj(char lineas[MAX_LINES][MAX_LINE_LENGTH] ){
+//IMPORTANTE! En esencia no se utiliza la instruccion de formato UJ
+
+void instruction_uj(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea ){
 
 
     char rd[6];  // Array para rd
     char imm[21];  // Array para el valor inmediato, 20 bits + 1 para el carácter nulo
     
-    for (int i = 0; i < 1641; i++) {
-    printf("Procesando línea %d: %s", i+1, lineas[i]);
+    printf("Procesando línea %d: %s", numero_linea, lineas[numero_linea]);
               
 
-    strncpy(rd, lineas[i] + 20, 5); // Extrae rd
+    strncpy(rd, lineas[numero_linea] + 20, 5); // Extrae rd
     rd[5] = '\0';  // Asegura el carácter nulo al final
 
     // Construir el inmediato de acuerdo a los índices proporcionados
-    imm[0] = lineas[i][0];  // Primer bit
-    strncpy(imm + 1, lineas[i] + 12, 8);  // Bits del 12 al 19
-    imm[9] = lineas[i][11];  // Bit en la posición 11
-    strncpy(imm + 10, lineas[i] + 1, 10);  // Bits del 1 al 10
+    imm[0] = lineas[numero_linea][0];  // Primer bit
+    strncpy(imm + 1, lineas[numero_linea] + 12, 8);  // Bits del 12 al 19
+    imm[9] = lineas[numero_linea][11];  // Bit en la posición 11
+    strncpy(imm + 10, lineas[numero_linea] + 1, 10);  // Bits del 1 al 10
     imm[20] = '\0';  // Asegura el carácter nulo al final
 
     printf("Inmediato binario: %s\n", imm);
@@ -1352,7 +1378,7 @@ void instruction_uj(char lineas[MAX_LINES][MAX_LINE_LENGTH] ){
     immediate = immediate * 2;
 
     printf("Inmediato convertido a decimal: %ld\n", immediate);
-   }
+   
 }
 
 
@@ -1463,7 +1489,7 @@ void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH], InstructionDiccionario *
                 }
 
                 else if (strcmp(tipo_instruccion, "SB") == 0) {
-                    //instruction_sb(lineas, i, registerTable, data_instruction->instrMnemonic);
+                    instruction_sb(lineas, i, registerTable, data_instruction->instrMnemonic);
 
                 }
 
