@@ -5,6 +5,8 @@
 #include <SDL.h>	//SDL version 2.0
 #include <string.h>
 #include <limits.h>
+#include <unistd.h>
+
 
 
 #define SCREEN_WIDTH 64	//window height
@@ -593,14 +595,13 @@ int jal(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
                             printf("#########################################################################################\n\n");
 
 
-        PC = PC + result;
+        PC = result;
 
         return PC;  // Devuelve el nuevo valor de PC
 
     } else {
         // Si el registro rd no se encuentra, informar el error
         printf("Registro no encontrado: %s\n", rd);
-        return PC;  // Devuelve el PC actual sin cambios si no se encuentra el registro
     }
 }
 
@@ -689,7 +690,7 @@ int auipc(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario
         printf("Registro no encontrado: %s\n", rd);
     }
 
-    return PC; // Retorna el PC, aunque en AUIPC normalmente no cambia
+    //return PC; // Retorna el PC, aunque en AUIPC normalmente no cambia
 
 }
 
@@ -710,9 +711,6 @@ void addi(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario
 
         // Actualizar el valor en el registro rd
         data_rd->value = result;
-        printf("#########################################################################################\n");
-
-
         printf("Operación Addi: %s(%d) + %d = %s(%d)\n\n",
                data_rs1->mnemonic, data_rs1->value,
                imm_value,
@@ -972,9 +970,48 @@ void lw (char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_
 }
 
 
-/*void sw(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table, int PC){
+void sw(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table, 
+    char *rs1, 
+    char *rs2, 
+    int imm_value, 
+    DiccionarioData *table_data) {
+
+
+
+    
+    Estructura_register *data_rs1 = find_register(table, rs1);
+    Estructura_register *data_rs2 = find_register(table, rs2);
+
+    if (data_rs1 == NULL) {
+        printf("Registro no encontrado: %s\n", rs1);
+        return;
+    }
+
+    if (data_rs2 == NULL) {
+        printf("Registro no encontrado: %s\n", rs2);
+        return;
+    }
+
+    int base_address = data_rs1->value;
+    int offset = imm_value;
+    int effective_address = base_address + offset;
+
+    // Buscar o crear el nodo en la tabla de datos para la dirección efectiva
+    estructura_data *data_memory = find_data(table_data, effective_address);
+    if (data_memory == NULL) {
+        // Si no existe, podría considerarse agregar una función para crear un nuevo nodo de datos
+        printf("No existe una dirección de memoria para almacenar, creando nueva entrada.\n");
+        insert_data(table_data, effective_address, data_rs2->value, numero_linea);
+    } else {
+        // Si existe, actualizamos el valor
+        data_memory->valor = data_rs2->value;
+    }
+
+    printf("Almacenado el valor %d de %s en la dirección de memoria %d\n", data_rs2->value, rs2, effective_address);
+    PC = PC + 4;
 }
-*/
+
+
 
 
 void sll(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table,  char *rs2, char *rs1, char *rd){
@@ -1047,6 +1084,36 @@ void xori(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario
     data_rd->value = result;
     PC = PC + 4;
 
+
+}
+
+
+
+void jalr(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table, char *rs1, char *rd, int imm_value){
+
+
+
+
+    //R[rd] = PC + 4 ; PC = R[rs1] + imm
+    // Buscar los registros en la tabla hash
+    Estructura_register *data_rs1 = find_register(table, rs1);
+    Estructura_register *data_rd = find_register(table, rd);
+
+    if (data_rs1 && data_rd) {
+        // Realizar la operación jalr
+        int local_pc = PC;
+        PC = data_rs1 -> value + imm_value;
+        // Actualizar el valor en el registro rd
+
+        data_rd -> value = PC + 4; 
+
+        printf("La operación jalr tiene R[%s] = PC(%d) + 4; PC = R[rs1(%s)](%d) + imm(%d)", data_rd->mnemonic,PC,data_rs1->mnemonic,data_rs1->value,imm_value);
+
+    } else {
+        // Si alguno de los registros no se encuentra, informar el error
+        if (!data_rs1) printf("Registro no encontrado: %s\n", rs1);
+        if (!data_rd) printf("Registro no encontrado: %s\n", rd);
+    }
 
 }
 
@@ -1128,8 +1195,12 @@ void instruction_i(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Di
 
         }
 
-        /*else if(strcmp(nemonico, "jalr") == 0){
-        }*/
+        else if(strcmp(nemonico, "jalr") == 0){
+            jalr(lineas, numero_linea, registerTable, rs1, rd, immediate);
+
+
+
+        }
 
 
 
@@ -1139,29 +1210,29 @@ void instruction_i(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Di
         
 }
 
-void instruction_s(char lineas[MAX_LINES][MAX_LINE_LENGTH] ){
+void instruction_s(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *registerTable, char *nemonico, DiccionarioData *dataTable){
     char rs2[6];
     char rs1[6];
     char imm[14];
+
+
     
-    for (int i = 0; i < 1641; i++) {
-        printf("Procesando línea %d: %s", i+1, lineas[i]);
+        printf("Procesando línea %d: %s", numero_linea, lineas[numero_linea]);
         
         // Copia los últimos 7 caracteres de la línea en la variable opcode
-        strncpy(rs2, lineas[i] + 7, 5);
+        strncpy(rs2, lineas[numero_linea] + 7, 5);
         rs2[5] = '\0';
         
-        strncpy(rs1, lineas[i] + 12, 5);
+        strncpy(rs1, lineas[numero_linea] + 12, 5);
         rs1[5] = '\0';
         
-        strncpy(imm, lineas[i] + 0, 7);
+        strncpy(imm, lineas[numero_linea] + 0, 7);
         imm[7] = '\0';
         
-        strncpy(imm + 7, lineas[i] + 20, 5);
+        strncpy(imm + 7, lineas[numero_linea] + 20, 5);
         imm[14] = '\0';  // Asegura el carácter nulo al final
         
         
-       // printf("rs2 : %s, rs1: %s, imm1: %s, imm2: %s\n", rs2, rs1, imm, imm2);
         
         printf( "rs2 : %s, rs1: %s, imm: %s\n",rs2, rs2 , imm);
         
@@ -1169,14 +1240,28 @@ void instruction_s(char lineas[MAX_LINES][MAX_LINE_LENGTH] ){
         long immediate = strtol(imm, NULL, 2);
 
      // Verificar y extender el signo si es necesario
-     if (imm[0] == '1') {
-        immediate -= (1L << 12);  // Extiende el signo a 20 bits
+        if (imm[0] == '1') {
+            immediate -= (1L << 12);  // Extiende el signo a 20 bits
         }
 
-    // immediate = immediate * 2;
+
+
+        if (strcmp(nemonico,"sw") == 0){
+
+            sw(lineas, numero_linea, registerTable, rs1, rs2, immediate, dataTable);
+
+
+        }
+
+
+
+
+
+
+
 
     printf("Inmediato convertido a decimal: %ld\n", immediate);
-    }        
+      
         
 }
 
@@ -1279,9 +1364,11 @@ void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH], InstructionDiccionario *
 
     // Procesar las primeras 100 líneas
     //1641
-    for (int i = 0; i < 1641; i++) {
+    for (int i = 0; i < 5000; i++) {
         printf("PC actual de validator es: %d\n", PC);
-        PC = PC + (i*4);
+        sleep(1);
+   
+        //PC = PC + (i*4);
 
 
         
@@ -1314,16 +1401,19 @@ void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH], InstructionDiccionario *
         if (strcmp(opcode, "0010111") == 0) {
             //printf("La operación es: auipc\n\n");
             auipc(lineas,i,registerTable);
+            //PC = PC/2 + 1434;
+            i = (PC-text_init)/4-1;
 
         } else if (strcmp(opcode, "0110111") == 0) {
             //printf("La operación es: lui\n\n");
             lui(lineas,i,registerTable);
+            i = (PC-text_init)/4-1;
+
 
 
         } else if (strcmp(opcode, "1101111") == 0) {
             printf("La operación es: jal\n");
             jal(lineas, i, registerTable); // Aquí 0 es el número de línea
-            PC = PC/2 + 1434;
             i = (PC-text_init)/4-1;
 
         } else if (strcmp(opcode, "0110011") == 0 && strcmp(func3, "100") != 0 &&  strcmp(func3, "001") != 0) {
@@ -1351,17 +1441,24 @@ void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH], InstructionDiccionario *
 
                 if (strcmp(tipo_instruccion, "R") == 0) {
                     instruction_r(lineas, i, registerTable, data_instruction->instrMnemonic);
+                    i = (PC-text_init)/4-1;
+
 
 
                 }
 
                 else if (strcmp(tipo_instruccion, "I") == 0) {
                     instruction_i(lineas, i, registerTable, data_instruction->instrMnemonic, dataTable);
+                    i = (PC-text_init)/4-1;
+
 
                 }
 
                 else if (strcmp(tipo_instruccion, "S") == 0) {
-                    //instruction_s(lineas, i, registerTable, data_instruction->instrMnemonic);
+                    instruction_s(lineas, i, registerTable, data_instruction->instrMnemonic, dataTable);
+                    i = (PC-text_init)/4-1;
+
+
 
                 }
 
