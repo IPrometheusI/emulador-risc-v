@@ -599,7 +599,8 @@ int jal(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
         int result = PC + immediate;
 
         // Actualizar el valor en el registro rd
-        data_rd->value = result+4;
+        //data_rd->value = result + 4;
+        data_rd->value = PC + 4;
 
         printf("Jump and Link (JAL): Se actualiza %s a %d y salta a PC = %d\n",
 
@@ -752,19 +753,19 @@ int beq(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
     Estructura_register *data_rs1 = find_register(table, rs1);
     Estructura_register *data_rs2 = find_register(table, rs2);
 
-    int rs1_value = data_rs1->value;
-    int rs2_value = data_rs2->value;
+    int rs1_value = (strcmp(data_rs1->mnemonic, "zero") == 0) ? 0 : data_rs1->value;
+    int rs2_value = (strcmp(data_rs2->mnemonic, "zero") == 0) ? 0 : data_rs2->value;
 
     if (data_rs1 && data_rs2) {
 
-        int rs1_value = data_rs1->value;
-        int rs2_value = data_rs2->value;
+       // int rs1_value = data_rs1->value;
+       // int rs2_value = data_rs2->value;
 
         if (rs1_value == rs2_value) {
             
             printf("El valor de PC antes del beq es: %d\n", PC);
 
-            PC = PC + imm_value * 2; 
+            PC = PC + imm_value; 
             printf("El valor de PC despues del beq es: %d\n", PC);
 
 
@@ -797,18 +798,18 @@ int bge (char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_
     Estructura_register *data_rs1 = find_register(table, rs1);
     Estructura_register *data_rs2 = find_register(table, rs2);
 
-    int rs1_value = data_rs1->value;
-    int rs2_value = data_rs2->value;
+    int rs1_value = (strcmp(data_rs1->mnemonic, "zero") == 0) ? 0 : data_rs1->value;
+    int rs2_value = (strcmp(data_rs2->mnemonic, "zero") == 0) ? 0 : data_rs2->value;
 
     if (data_rs1 && data_rs2) {
-        int rs1_value = data_rs1->value;
-        int rs2_value = data_rs2->value;
+       // int rs1_value = data_rs1->value;
+       // int rs2_value = data_rs2->value;
 
         if (rs1_value >= rs2_value) {
             
             printf("El valor de PC antes del bge es: %d\n", PC);
 
-            PC = PC + imm_value * 2; 
+            PC = PC + imm_value; 
             printf("El valor de PC despues del bge es: %d\n", PC);
 
 
@@ -844,18 +845,18 @@ int blt(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
     Estructura_register *data_rs1 = find_register(table, rs1);
     Estructura_register *data_rs2 = find_register(table, rs2);
 
-    int rs1_value = data_rs1->value;
-    int rs2_value = data_rs2->value;
+    int rs1_value = (strcmp(data_rs1->mnemonic, "zero") == 0) ? 0 : data_rs1->value;
+    int rs2_value = (strcmp(data_rs2->mnemonic, "zero") == 0) ? 0 : data_rs2->value;
 
     if (data_rs1 && data_rs2) {
-        int rs1_value = data_rs1->value;
-        int rs2_value = data_rs2->value;
+        //int rs1_value = data_rs1->value;
+        //int rs2_value = data_rs2->value;
 
         if (rs1_value < rs2_value) {
             
             printf("El valor de PC antes del blt es: %d\n", PC);
 
-            PC = PC + imm_value * 2; 
+            PC = PC + imm_value; 
             printf("El valor de PC despues del blt es: %d\n", PC);
 
 
@@ -889,12 +890,12 @@ int bne (char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_
     Estructura_register *data_rs1 = find_register(table, rs1);
     Estructura_register *data_rs2 = find_register(table, rs2);
 
-    int rs1_value = data_rs1->value;
-    int rs2_value = data_rs2->value;
+    int rs1_value = (strcmp(data_rs1->mnemonic, "zero") == 0) ? 0 : data_rs1->value;
+    int rs2_value = (strcmp(data_rs2->mnemonic, "zero") == 0) ? 0 : data_rs2->value;
 
     if (data_rs1 && data_rs2) {
-        int rs1_value = data_rs1->value;
-        int rs2_value = data_rs2->value;
+       // int rs1_value = data_rs1->value;
+       // int rs2_value = data_rs2->value;
 
         if (rs1_value != rs2_value) {
             
