@@ -634,9 +634,9 @@ int lui(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
     long immediate = strtol(imm, NULL, 2);
 
     // Extiende el signo a 32 bits
-    if (imm[0] == '1') {
+    /*if (imm[0] == '1') {
         immediate |= (-1L << 20);
-    }
+    }*/
 
     printf("El inmediato del LUI es: %ld\n", immediate);
 
@@ -1187,11 +1187,10 @@ void instruction_i(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Di
         
         
         long immediate = strtol(imm, NULL, 2);
-     // Verificar y extender el signo si es necesario
         if (imm[0] == '1') {
-        immediate -= (1L << 20);  // Extiende el signo a 20 bits
-        
-    }
+            immediate -= (1L << 12);  // Extiende el signo a 12 bits
+        }
+
         if (strcmp(nemonico, "xori") == 0){
             xori(lineas, numero_linea, registerTable, rs1, rd, immediate);
     }
@@ -1213,10 +1212,6 @@ void instruction_i(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Di
 
 
         }
-
-
-
-        //immediate = immediate * 2;
         
         printf("Inmediato convertido a decimal: %ld\n", immediate);
         
@@ -1409,6 +1404,8 @@ void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH], InstructionDiccionario *
     // Procesar las primeras 100 líneas
     //1641
     for (int i = 0; i < 5000; i++) {
+        printf("\n\n#########################################################################################\n");
+
         printf("PC actual de validator es: %d\n", PC);
         //sleep(1);
    
@@ -1416,7 +1413,6 @@ void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH], InstructionDiccionario *
 
 
         
-        printf("#########################################################################################\n");
 
 
         printf("Numero de linea:%d\n",i+3);
