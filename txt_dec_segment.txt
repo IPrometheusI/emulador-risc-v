@@ -1,0 +1,1643 @@
+Address     Code        Basic                        Line Source
+
+4194304  0x335000ef  jal x1,2868                  156  	jal clear_board
+4194308  0x35d000ef  jal x1,2908                  157  	jal draw_title_screen
+4194312  0xffff02b7  lui x5,-16                   160      	lw t0, 0xFFFF0004 # Verify if the player pressed an input
+4194316  0x0042a283  lw x5,4(x5)                       
+4194320  0x03100313  addi x6,x0,49                161      	li t1, 0x00000031
+4194324  0x00628e63  beq x5,x6,28                 162      	beq t0, t1, one_player_mode
+4194328  0x03200313  addi x6,x0,50                163      	li t1, 0x00000032
+4194332  0x02628263  beq x5,x6,36                 164      	beq	t0, t1, two_player_mode
+4194336  0x0fa00513  addi x10,x0,250              166      	li a0, 250
+4194340  0x02000893  addi x17,x0,32               167      	li a7, 32
+4194344  0x00000073  ecall                        168      	ecall
+4194348  0xfddff06f  jal x0,-36                   170      	j select_1_or_2_players # If a key was not pressed go back to the loop
+4194352  0x00100293  addi x5,x0,1                 173      	li t0, 1
+4194356  0x0fc10317  auipc x6,64528               174      	sw t0, player_mode, t1
+4194360  0xfe532023  sw x5,-32(x6)                     
+4194364  0x0140006f  jal x0,20                    175      	j start_game
+4194368  0x00200293  addi x5,x0,2                 178      	li t0, 2
+4194372  0x0fc10317  auipc x6,64528               179      	sw t0, player_mode, t1
+4194376  0xfc532823  sw x5,-48(x6)                     
+4194380  0x0040006f  jal x0,4                     180      	j start_game
+4194384  0xffff02b7  lui x5,-16                   183      	sw zero, 0xFFFF0000, t0 # This clears the status if a key was pressed
+4194388  0x0002a023  sw x0,0(x5)                       
+4194392  0x0040006f  jal x0,4                     185      j new_round	
+4194396  0x00100293  addi x5,x0,1                 202  	li t0, 1
+4194400  0x0fc10317  auipc x6,64528               203  	sw t0, ball_y_speed, t1
+4194404  0xfa532e23  sw x5,-68(x6)                     
+4194408  0xfff00293  addi x5,x0,-1                204  	li t0, -1
+4194412  0x0fc10317  auipc x6,64528               205  	sw t0, ball_y_dir, t1
+4194416  0xfa532a23  sw x5,-76(x6)                     
+4194420  0x0fc10317  auipc x6,64528               206  	sw zero, computer_speed, t1
+4194424  0xfa032e23  sw x0,-68(x6)                     
+4194428  0x0fc10317  auipc x6,64528               207  	sw zero, computer_count, t1
+4194432  0xfa032823  sw x0,-80(x6)                     
+4194436  0x00000413  addi x8,x0,0                 209  	li s0, 0
+4194440  0x00000493  addi x9,x0,0                 210  	li s1, 0
+4194444  0x0fc10917  auipc x18,64528              211  	lw s2, ball_x_dir
+4194448  0xf8c92903  lw x18,-116(x18)                  
+4194452  0x0fc10997  auipc x19,64528              212  	lw s3, ball_y_speed
+4194456  0xf889a983  lw x19,-120(x19)                  
+4194460  0x00d00a13  addi x20,x0,13               213  	li s4, 13
+4194464  0x00d00a93  addi x21,x0,13               214  	li s5, 13
+4194468  0x02000b13  addi x22,x0,32               215  	li s6, 32
+4194472  0x00000b93  addi x23,x0,0                216  	li s7, 0
+4194476  0x289000ef  jal x1,2696                  218  	jal clear_board
+4194480  0x0fc10517  auipc x10,64528              220  	lw a0, p1_score
+4194484  0xf7452503  lw x10,-140(x10)                  
+4194488  0x00100593  addi x11,x0,1                221  	li a1, 1
+4194492  0x131000ef  jal x1,2352                  222  	jal draw_score
+4194496  0x0fc10517  auipc x10,64528              224  	lw a0, p2_score
+4194500  0xf6852503  lw x10,-152(x10)                  
+4194504  0x03600593  addi x11,x0,54               225  	li a1, 54
+4194508  0x121000ef  jal x1,2336                  226  	jal draw_score
+4194512  0x00d00513  addi x10,x0,13               228  	li a0, 13
+4194516  0x014005b3  add x11,x0,x20               229  	mv a1, s4
+4194520  0x0fc10617  auipc x12,64528              230  	lw a2, color_red
+4194524  0xf3062603  lw x12,-208(x12)                  
+4194528  0x00000693  addi x13,x0,0                231  	li a3, 0
+4194532  0x045000ef  jal x1,2116                  232  	jal	draw_paddle
+4194536  0x03200513  addi x10,x0,50               234  	li a0, 50 
+4194540  0x015005b3  add x11,x0,x21               235  	mv a1, s5
+4194544  0x0fc10617  auipc x12,64528              236  	lw a2, color_red
+4194548  0xf1862603  lw x12,-232(x12)                  
+4194552  0x00000693  addi x13,x0,0                237  	li a3, 0
+4194556  0x02d000ef  jal x1,2092                  238  	jal draw_paddle
+4194560  0x3e800513  addi x10,x0,1000             240  	li a0, 1000
+4194564  0x02000893  addi x17,x0,32               241  	li a7, 32		
+4194568  0x00000073  ecall                        242  	ecall		# 1 second delay
+4194572  0x0040006f  jal x0,4                     244  	j main_game_loop
+4194576  0x114000ef  jal x1,276                   261  		jal check_collisions
+4194580  0x2a4000ef  jal x1,676                   262  		jal move_ball
+4194584  0x00d00513  addi x10,x0,13               264  		li a0, 13
+4194588  0x014005b3  add x11,x0,x20               265  		mv a1, s4
+4194592  0x0fc10617  auipc x12,64528              266  		lw a2, color_red
+4194596  0xee862603  lw x12,-280(x12)                  
+4194600  0x008006b3  add x13,x0,x8                267  		mv a3, s0
+4194604  0x7fc000ef  jal x1,2044                  268  		jal draw_paddle
+4194608  0x00a00a33  add x20,x0,x10               269  		mv s4, a0
+4194612  0x00b00433  add x8,x0,x11                270  		mv s0, a1
+4194616  0x0fc10297  auipc x5,64528               273  		lw t0, player_mode
+4194620  0xedc2a283  lw x5,-292(x5)                    
+4194624  0x00100313  addi x6,x0,1                 274  		li t1, 1
+4194628  0x04629063  bne x5,x6,64                 275  		bne t0, t1, .end_ai
+4194632  0x0fc10297  auipc x5,64528               277  		lw  t0, computer_count
+4194636  0xee42a283  lw x5,-284(x5)                    
+4194640  0xfff28293  addi x5,x5,-1                278  		addi t0, t0, -1
+4194644  0x0fc10317  auipc x6,64528               279  		sw t0, computer_count, t1
+4194648  0xec532c23  sw x5,-296(x6)                    
+4194652  0x02504463  blt x0,x5,40                 280  		bgt t0 , zero, .end_ai # as long as computer cound is > 0, perform ai
+4194656  0x0fc10297  auipc x5,64528               281  		lw t0, computer_speed
+4194660  0xed02a283  lw x5,-304(x5)                    
+4194664  0x0fc10317  auipc x6,64528               282  		sw t0, computer_count, t1
+4194668  0xec532223  sw x5,-316(x6)                    
+4194672  0x002a8313  addi x6,x21,2                283  		addi t1, s5, 2 	# Calculate the middle of the paddle
+4194676  0x01734663  blt x6,x23,12                284  		blt t1, s7, .go_down
+4194680  0x00100493  addi x9,x0,1                 285  		li s1, 1
+4194684  0x0080006f  jal x0,8                     286  		j .end_ai
+4194688  0x00200493  addi x9,x0,2                 289  		li s1, 2
+4194692  0x03200513  addi x10,x0,50               292  		li a0, 50
+4194696  0x015005b3  add x11,x0,x21               293  		mv a1, s5
+4194700  0x0fc10617  auipc x12,64528              294  		lw a2, color_red
+4194704  0xe7c62603  lw x12,-388(x12)                  
+4194708  0x009006b3  add x13,x0,x9                295  		mv a3, s1
+4194712  0x790000ef  jal x1,1936                  296  		jal draw_paddle
+4194716  0x00a00ab3  add x21,x0,x10               297  		mv s5, a0
+4194720  0x00b004b3  add x9,x0,x11                298  		mv s1, a1
+4194724  0x00200293  addi x5,x0,2                 302  		li t0, 2 # A counter is loaded for an aprox 50ms delay
+4194728  0x02505663  bge x0,x5,44                 305  		blez t0, .end_standby
+4194732  0x00a00513  addi x10,x0,10               308  		li a0, 10
+4194736  0x02000893  addi x17,x0,32               309  		li a7, 32
+4194740  0x00000073  ecall                        310  		ecall		
+4194744  0xfff28293  addi x5,x5,-1                312  		addi t0, t0, -1
+4194748  0xffff0337  lui x6,-16                   315  		lw t1, 0xFFFF0000
+4194752  0x00032303  lw x6,0(x6)                       
+4194756  0xfe6052e3  bge x0,x6,-28                316  		blez t1, .standby
+4194760  0x010000ef  jal x1,16                    318  		jal adjust_dir
+4194764  0xffff0337  lui x6,-16                   319  		sw zero, 0xFFFF0000, t1 # Clean the state that a key has been pressed
+4194768  0x00032023  sw x0,0(x6)                       
+4194772  0xf3dff06f  jal x0,-196                  323  		j .draw_objects
+4194776  0xffff02b7  lui x5,-16                   330  		lw t0, 0xFFFF0004
+4194780  0x0042a283  lw x5,4(x5)                       
+4194784  0x07700313  addi x6,x0,119               333  		li t1, 119
+4194788  0x00629663  bne x5,x6,12                 334  		bne t0, t1, .adjust_dir_left_down
+4194792  0x00100413  addi x8,x0,1                 335  		li s0, 1
+4194796  0x0340006f  jal x0,52                    336  		j .adjust_dir_done
+4194800  0x07300313  addi x6,x0,115               339  		li t1, 115
+4194804  0x00629663  bne x5,x6,12                 340  		bne t0, t1, .adjust_dir_right_up
+4194808  0x00200413  addi x8,x0,2                 341  		li s0, 2
+4194812  0x0240006f  jal x0,36                    342  		j .adjust_dir_done
+4194816  0x06f00313  addi x6,x0,111               345  		li t1, 111
+4194820  0x00629663  bne x5,x6,12                 346  		bne t0, t1, .adjust_dir_right_down
+4194824  0x00100493  addi x9,x0,1                 347  		li s1, 1
+4194828  0x0140006f  jal x0,20                    348  		j .adjust_dir_done
+4194832  0x06c00313  addi x6,x0,108               351  		li t1, 108
+4194836  0x00629663  bne x5,x6,12                 352  		bne t0, t1, .adjust_dir_none
+4194840  0x00200493  addi x9,x0,2                 353  		li s1, 2
+4194844  0x0040006f  jal x0,4                     354  		j .adjust_dir_done
+4194848  0x00008067  jalr x0,x1,0                 360  		jr ra
+4194852  0x00000293  addi x5,x0,0                 370  	li t0, 0
+4194856  0x1e5b0863  beq x22,x5,496               371  	beq s6, t0, p1_loses_round
+4194860  0x03f00293  addi x5,x0,63                372  	li t0, 63
+4194864  0x225b0063  beq x22,x5,544               373  	beq s6, t0, p2_loses_round
+4194868  0x00e00293  addi x5,x0,14                375  	li t0, 14
+4194872  0x005b0863  beq x22,x5,16                376  	beq s6, t0, .left_collision
+4194876  0x03100293  addi x5,x0,49                378  	li t0, 49
+4194880  0x005b0e63  beq x22,x5,28                379  	beq s6, t0, .right_collision
+4194884  0x0340006f  jal x0,52                    381  	j .no_paddle_collision
+4194888  0x034bc863  blt x23,x20,48               385  		blt s7, s4, .no_paddle_collision
+4194892  0x005a0293  addi x5,x20,5                387  		addi t0, s4, 5 #Calculating the pallet bottom position
+4194896  0x0372c463  blt x5,x23,40                388  		bgt s7, t0, .no_paddle_collision
+4194900  0x00100913  addi x18,x0,1                389  		li s2, 1
+4194904  0x0240006f  jal x0,36                    390  		j .paddle_hit
+4194908  0x015bce63  blt x23,x21,28               394  		blt s7, s5, .no_paddle_collision
+4194912  0x00500293  addi x5,x0,5                 395  		li t0, 5
+4194916  0x005a82b3  add x5,x21,x5                396  		add t0, s5, t0
+4194920  0x0172c863  blt x5,x23,16                397  		bgt s7, t0, .no_paddle_collision
+4194924  0x415b82b3  sub x5,x23,x21               398  		sub t0, s7, s5		#Distance from top to hit
+4194928  0xfff00913  addi x18,x0,-1               399  		li s2, -1 #Change ball direction
+4194932  0x0080006f  jal x0,8                     400  		j .paddle_hit
+4194936  0x1080006f  jal x0,264                   404  		j .check_horizontal_hit
+4194940  0x05000513  addi x10,x0,80               408  		li a0, 80
+4194944  0x05000593  addi x11,x0,80               409  		li a1, 80
+4194948  0x02000613  addi x12,x0,32               410  		li a2, 32
+4194952  0x07f00693  addi x13,x0,127              411  		li a3, 127
+4194956  0x01f00893  addi x17,x0,31               412  		li a7, 31
+4194960  0x00000073  ecall                        413  		ecall
+4194964  0x0fc10297  auipc x5,64528               415  		lw t0, level
+4194968  0xda02a283  lw x5,-608(x5)                    
+4194972  0x0fc10317  auipc x6,64528               416  		sw t0, computer_speed, t1
+4194976  0xd8532a23  sw x5,-620(x6)                    
+4194980  0x414b82b3  sub x5,x23,x20               419  		sub t0, s7, s4
+4194984  0x00000313  addi x6,x0,0                 420  		li t1, 0
+4194988  0x02628663  beq x5,x6,44                 421  		beq t0, t1, .top_high
+4194992  0x00100313  addi x6,x0,1                 422  		li t1, 1
+4194996  0x04628063  beq x5,x6,64                 423  		beq t0, t1, .top_mid
+4195000  0x00200313  addi x6,x0,2                 424  		li t1, 2
+4195004  0x04628a63  beq x5,x6,84                 425  		beq t0, t1, .top_low
+4195008  0x00300313  addi x6,x0,3                 426  		li t1, 3
+4195012  0x06628463  beq x5,x6,104                427  		beq t0, t1, .bottom_high
+4195016  0x00400313  addi x6,x0,4                 428  		li t1, 4
+4195020  0x06628e63  beq x5,x6,124                429  		beq t0, t1, .bottom_mid
+4195024  0x00500313  addi x6,x0,5                 430  		li t1, 5
+4195028  0x08628863  beq x5,x6,144                431  		beq t0, t1, .bottom_low
+4195032  0x00000993  addi x19,x0,0                434  		li s3, 0
+4195036  0x0fc10297  auipc x5,64528               435  		sw s3, ball_y_speed, t0
+4195040  0xd532a023  sw x19,-704(x5)                   
+4195044  0xfff00993  addi x19,x0,-1               436  		li s3, -1
+4195048  0x0fc10297  auipc x5,64528               437  		sw s3, ball_y_dir, t0
+4195052  0xd332ac23  sw x19,-712(x5)                   
+4195056  0x0900006f  jal x0,144                   438  		j .check_horizontal_hit
+4195060  0x00100993  addi x19,x0,1                441  		li s3, 1
+4195064  0x0fc10297  auipc x5,64528               442  		sw s3, ball_y_speed, t0
+4195068  0xd332a223  sw x19,-732(x5)                   
+4195072  0xfff00993  addi x19,x0,-1               443  		li s3, -1
+4195076  0x0fc10297  auipc x5,64528               444  		sw s3, ball_y_dir, t0
+4195080  0xd132ae23  sw x19,-740(x5)                   
+4195084  0x0740006f  jal x0,116                   445  		j .check_horizontal_hit
+4195088  0x00200993  addi x19,x0,2                448  		li s3, 2
+4195092  0x0fc10297  auipc x5,64528               449  		sw s3, ball_y_speed, t0
+4195096  0xd132a423  sw x19,-760(x5)                   
+4195100  0xfff00993  addi x19,x0,-1               450  		li s3, -1
+4195104  0x0fc10297  auipc x5,64528               451  		sw s3, ball_y_dir, t0
+4195108  0xd132a023  sw x19,-768(x5)                   
+4195112  0x0580006f  jal x0,88                    452  		j .check_horizontal_hit
+4195116  0x00300993  addi x19,x0,3                455  		li s3, 3
+4195120  0x0fc10297  auipc x5,64528               456  		sw s3, ball_y_speed, t0
+4195124  0xcf32a623  sw x19,-788(x5)                   
+4195128  0x00100993  addi x19,x0,1                457  		li s3, 1
+4195132  0x0fc10297  auipc x5,64528               458  		sw s3, ball_y_dir, t0
+4195136  0xcf32a223  sw x19,-796(x5)                   
+4195140  0x03c0006f  jal x0,60                    459  		j .check_horizontal_hit
+4195144  0x00400993  addi x19,x0,4                462  		li s3, 4
+4195148  0x0fc10297  auipc x5,64528               463  		sw s3, ball_y_speed, t0
+4195152  0xcd32a823  sw x19,-816(x5)                   
+4195156  0x00100993  addi x19,x0,1                464  		li s3, 1
+4195160  0x0fc10297  auipc x5,64528               465  		sw s3, ball_y_dir, t0
+4195164  0xcd32a423  sw x19,-824(x5)                   
+4195168  0x0200006f  jal x0,32                    466  		j .check_horizontal_hit
+4195172  0x00500993  addi x19,x0,5                469  		li s3, 5
+4195176  0x0fc10297  auipc x5,64528               470  		sw s3, ball_y_speed, t0
+4195180  0xcb32aa23  sw x19,-844(x5)                   
+4195184  0x00100993  addi x19,x0,1                471  		li s3, 1
+4195188  0x0fc10297  auipc x5,64528               472  		sw s3, ball_y_dir, t0
+4195192  0xcb32a623  sw x19,-852(x5)                   
+4195196  0x0040006f  jal x0,4                     473  		j .check_horizontal_hit
+4195200  0x01f00293  addi x5,x0,31                476  		li t0, 31
+4195204  0x005b8663  beq x23,x5,12                477  		beq s7, t0, .horizontal_wall_hit
+4195208  0x00000293  addi x5,x0,0                 478  		li t0, 0
+4195212  0x025b9463  bne x23,x5,40                479  		bne s7, t0, .no_collision
+4195216  0x00100293  addi x5,x0,1                 483  		li t0, 1
+4195220  0x0332c063  blt x5,x19,32                484  		bgt s3, t0, .no_collision
+4195224  0x0fc10297  auipc x5,64528               485  		lw t0, ball_y_dir
+4195228  0xc882a283  lw x5,-888(x5)                    
+4195232  0xfff04313  xori x6,x0,-1                486  		not t1, zero
+4195236  0x0062c2b3  xor x5,x5,x6                 487  		xor t0, t0, t1
+4195240  0x00128293  addi x5,x5,1                 488  		addi t0, t0, 1
+4195244  0x0fc10317  auipc x6,64528               489  		sw t0, ball_y_dir, t1
+4195248  0xc6532a23  sw x5,-908(x6)                    
+4195252  0x00008067  jalr x0,x1,0                 492  		jr ra
+4195256  0xffc10113  addi x2,x2,-4                508  	addi sp, sp -4
+4195260  0x00112023  sw x1,0(x2)                  509  	sw ra, 0(sp)
+4195264  0x01600533  add x10,x0,x22               511  	mv a0, s6
+4195268  0x017005b3  add x11,x0,x23               512  	mv a1, s7
+4195272  0x0fc10617  auipc x12,64528              513  	lw a2, color_black
+4195276  0xc3c62603  lw x12,-964(x12)                  
+4195280  0x6b4000ef  jal x1,1716                  514  	jal draw_point
+4195284  0x012b0b33  add x22,x22,x18              516  	add s6, s6, s2 # add the x speed to the x coordinate
+4195288  0xfff00293  addi x5,x0,-1                517  	li t0, -1
+4195292  0x005989b3  add x19,x19,x5               518  	add s3, s3, t0
+4195296  0x01304c63  blt x0,x19,24                519  	bgt s3, zero, .no_y_change
+4195300  0x0fc10297  auipc x5,64528               522  		lw t0, ball_y_dir
+4195304  0xc3c2a283  lw x5,-964(x5)                    
+4195308  0x005b8bb3  add x23,x23,x5               523  		add s7, s7, t0
+4195312  0x0fc10997  auipc x19,64528              524  		lw s3, ball_y_speed
+4195316  0xc2c9a983  lw x19,-980(x19)                  
+4195320  0x01600533  add x10,x0,x22               527  		mv a0, s6
+4195324  0x017005b3  add x11,x0,x23               528  		mv a1, s7	
+4195328  0x0fc10617  auipc x12,64528              529  		lw a2, color_white
+4195332  0xc0062603  lw x12,-1024(x12)                 
+4195336  0x67c000ef  jal x1,1660                  530  		jal draw_point
+4195340  0x00012083  lw x1,0(x2)                  532  	lw ra, 0(sp)
+4195344  0x00410113  addi x2,x2,4                 533  	addi sp, sp, 4
+4195348  0x00008067  jalr x0,x1,0                 534  	jr ra
+4195352  0x0fc10297  auipc x5,64528               538  	lw t0, p2_score
+4195356  0xc102a283  lw x5,-1008(x5)                   
+4195360  0x00128293  addi x5,x5,1                 539  	addi t0, t0, 1
+4195364  0x0fc10317  auipc x6,64528               540  	sw t0, p2_score, t1
+4195368  0xc0532223  sw x5,-1020(x6)                   
+4195372  0x00100293  addi x5,x0,1                 543  	li t0, 1
+4195376  0x0fc10317  auipc x6,64528               544  	sw t0, ball_x_dir, t1
+4195380  0xbe532423  sw x5,-1048(x6)                   
+4195384  0x550010ef  jal x1,5456                  545  	jal clear_key_press
+4195388  0x0fc10297  auipc x5,64528               547  	lw t0, p2_score
+4195392  0xbec2a283  lw x5,-1044(x5)                   
+4195396  0x00a00313  addi x6,x0,10                548  	li t1, 10
+4195400  0x04628e63  beq x5,x6,92                 549  	beq t0, t1, end_game
+4195404  0x03c0006f  jal x0,60                    551  	j play_point_sound
+4195408  0x0fc10297  auipc x5,64528               555  	lw t0, p1_score
+4195412  0xbd42a283  lw x5,-1068(x5)                   
+4195416  0x00128293  addi x5,x5,1                 556  	addi t0, t0, 1
+4195420  0x0fc10317  auipc x6,64528               557  	sw t0, p1_score, t1
+4195424  0xbc532423  sw x5,-1080(x6)                   
+4195428  0xfff00293  addi x5,x0,-1                560  	li t0, -1
+4195432  0x0fc10317  auipc x6,64528               561  	sw t0, ball_x_dir, t1
+4195436  0xba532823  sw x5,-1104(x6)                   
+4195440  0x518010ef  jal x1,5400                  562  	jal clear_key_press
+4195444  0x0fc10297  auipc x5,64528               564  	lw t0, p1_score
+4195448  0xbb02a283  lw x5,-1104(x5)                   
+4195452  0x00a00313  addi x6,x0,10                565  	li t1, 10
+4195456  0x02628263  beq x5,x6,36                 566  	beq t0 ,t1, end_game
+4195460  0x0040006f  jal x0,4                     568  	j play_point_sound
+4195464  0x05000513  addi x10,x0,80               572  	li a0, 80
+4195468  0x12c00593  addi x11,x0,300              573  	li a1, 300
+4195472  0x07900613  addi x12,x0,121              574  	li a2, 121
+4195476  0x07f00693  addi x13,x0,127              575  	li a3, 127
+4195480  0x01f00893  addi x17,x0,31               576  	li a7, 31
+4195484  0x00000073  ecall                        577  	ecall
+4195488  0xbbdff06f  jal x0,-1092                 579  	j new_round
+4195492  0x690000ef  jal x1,1680                  583  	jal clear_board
+4195496  0x0fc10297  auipc x5,64528               585  	lw t0, p1_score
+4195500  0xb7c2a283  lw x5,-1156(x5)                   
+4195504  0x00a00313  addi x6,x0,10                586  	li t1, 10
+4195508  0x04629e63  bne x5,x6,92                 587  	bne t0, t1, .player_2_wins
+4195512  0x02100513  addi x10,x0,33               590  		li a0, 33
+4195516  0x00500593  addi x11,x0,5                591  		li a1, 5
+4195520  0x00158593  addi x11,x11,1               592  		addi a1, a1, 1
+4195524  0x0fc10617  auipc x12,64528              593  		lw a2, color_white
+4195528  0xb3c62603  lw x12,-1220(x12)                 
+4195532  0x5b8000ef  jal x1,1464                  594  		jal draw_point
+4195536  0x02100513  addi x10,x0,33               596  		li a0, 33
+4195540  0x00150513  addi x10,x10,1               597  		addi a0, a0, 1
+4195544  0x00500593  addi x11,x0,5                598  		li a1, 5
+4195548  0x0fc10617  auipc x12,64528              599  		lw a2, color_white
+4195552  0xb2462603  lw x12,-1244(x12)                 
+4195556  0x00500693  addi x13,x0,5                600  		li a3, 5
+4195560  0x00568693  addi x13,x13,5               601  		addi a3, a3, 5
+4195564  0x600000ef  jal x1,1536                  602  		jal draw_vertical_line
+4195568  0x02100513  addi x10,x0,33               604  		li a0, 33
+4195572  0x00500593  addi x11,x0,5                605  		li a1, 5
+4195576  0x00558593  addi x11,x11,5               606  		addi a1, a1, 5
+4195580  0x0fc10617  auipc x12,64528              607  		lw a2, color_white
+4195584  0xb0462603  lw x12,-1276(x12)                 
+4195588  0x00250693  addi x13,x10,2               608  		addi a3, a0, 2
+4195592  0x59c000ef  jal x1,1436                  609  		jal draw_horizontal_line
+4195596  0x0c80006f  jal x0,200                   610  		j .win_p
+4195600  0x02100513  addi x10,x0,33               613  		li a0, 33
+4195604  0x00500593  addi x11,x0,5                614  		li a1, 5
+4195608  0x00158593  addi x11,x11,1               615  		addi a1, a1, 1
+4195612  0x0fc10617  auipc x12,64528              616  		lw a2, color_white
+4195616  0xae462603  lw x12,-1308(x12)                 
+4195620  0x560000ef  jal x1,1376                  617  		jal draw_point
+4195624  0x02100513  addi x10,x0,33               619  		li a0, 33
+4195628  0x00150513  addi x10,x10,1               620  		addi a0, a0, 1
+4195632  0x00500593  addi x11,x0,5                621  		li a1, 5
+4195636  0x0fc10617  auipc x12,64528              622  		lw a2, color_white
+4195640  0xacc62603  lw x12,-1332(x12)                 
+4195644  0x00250693  addi x13,x10,2               623  		addi a3, a0, 2
+4195648  0x564000ef  jal x1,1380                  624  		jal draw_horizontal_line
+4195652  0x02100513  addi x10,x0,33               626  		li a0, 33
+4195656  0x00450513  addi x10,x10,4               627  		addi a0, a0, 4
+4195660  0x00500593  addi x11,x0,5                628  		li a1, 5
+4195664  0x00158593  addi x11,x11,1               629  		addi a1, a1, 1
+4195668  0x0fc10617  auipc x12,64528              630  		lw a2, color_white
+4195672  0xaac62603  lw x12,-1364(x12)                 
+4195676  0x528000ef  jal x1,1320                  631  		jal draw_point
+4195680  0x02100513  addi x10,x0,33               633  		li a0, 33
+4195684  0x00350513  addi x10,x10,3               634  		addi a0, a0, 3
+4195688  0x00500593  addi x11,x0,5                635  		li a1, 5
+4195692  0x00258593  addi x11,x11,2               636  		addi a1, a1, 2
+4195696  0x0fc10617  auipc x12,64528              637  		lw a2, color_white
+4195700  0xa9062603  lw x12,-1392(x12)                 
+4195704  0x50c000ef  jal x1,1292                  638  		jal draw_point
+4195708  0x02100513  addi x10,x0,33               640  		li a0, 33
+4195712  0x00250513  addi x10,x10,2               641  		addi a0, a0, 2
+4195716  0x00500593  addi x11,x0,5                642  		li a1, 5
+4195720  0x00358593  addi x11,x11,3               643  		addi a1, a1, 3
+4195724  0x0fc10617  auipc x12,64528              644  		lw a2, color_white
+4195728  0xa7462603  lw x12,-1420(x12)                 
+4195732  0x4f0000ef  jal x1,1264                  645  		jal draw_point
+4195736  0x02100513  addi x10,x0,33               647  		li a0, 33
+4195740  0x00150513  addi x10,x10,1               648  		addi a0, a0, 1
+4195744  0x00500593  addi x11,x0,5                649  		li a1, 5
+4195748  0x00458593  addi x11,x11,4               650  		addi a1, a1, 4
+4195752  0x0fc10617  auipc x12,64528              651  		lw a2, color_white
+4195756  0xa5862603  lw x12,-1448(x12)                 
+4195760  0x4d4000ef  jal x1,1236                  652  		jal draw_point
+4195764  0x02100513  addi x10,x0,33               654  		li a0, 33
+4195768  0x00500593  addi x11,x0,5                655  		li a1, 5
+4195772  0x00558593  addi x11,x11,5               656  		addi a1, a1, 5
+4195776  0x0fc10617  auipc x12,64528              657  		lw a2, color_white
+4195780  0xa4062603  lw x12,-1472(x12)                 
+4195784  0x00450693  addi x13,x10,4               658  		addi a3, a0, 4
+4195788  0x4d8000ef  jal x1,1240                  659  		jal draw_horizontal_line
+4195792  0x0040006f  jal x0,4                     661  		j .win_p
+4195796  0x01a00513  addi x10,x0,26               664  		li a0, 26
+4195800  0x00500593  addi x11,x0,5                665  		li a1, 5
+4195804  0x0fc10617  auipc x12,64528              666  		lw a2, color_white
+4195808  0xa2462603  lw x12,-1500(x12)                 
+4195812  0x00500693  addi x13,x0,5                667  		li a3, 5
+4195816  0x00568693  addi x13,x13,5               668  		addi a3, a3, 5
+4195820  0x500000ef  jal x1,1280                  669  		jal draw_vertical_line
+4195824  0x01a00513  addi x10,x0,26               671  		li a0, 26
+4195828  0x00450513  addi x10,x10,4               672  		addi a0, a0, 4
+4195832  0x00500593  addi x11,x0,5                673  		li a1, 5
+4195836  0x00158593  addi x11,x11,1               674  		addi a1, a1, 1
+4195840  0x0fc10617  auipc x12,64528              675  		lw a2, color_white
+4195844  0xa0062603  lw x12,-1536(x12)                 
+4195848  0x00258693  addi x13,x11,2               676  		addi a3, a1, 2
+4195852  0x4e0000ef  jal x1,1248                  677  		jal draw_vertical_line
+4195856  0x01a00513  addi x10,x0,26               679  		li a0, 26
+4195860  0x00150513  addi x10,x10,1               680  		addi a0, a0, 1
+4195864  0x00500593  addi x11,x0,5                681  		li a1, 5
+4195868  0x00358593  addi x11,x11,3               682  		addi a1, a1, 3
+4195872  0x0fc10617  auipc x12,64528              683  		lw a2, color_white
+4195876  0x9e062603  lw x12,-1568(x12)                 
+4195880  0x00250693  addi x13,x10,2               684  		addi a3, a0, 2
+4195884  0x478000ef  jal x1,1144                  685  		jal draw_horizontal_line
+4195888  0x01a00513  addi x10,x0,26               687  		li a0, 26
+4195892  0x00150513  addi x10,x10,1               688  		addi a0, a0, 1
+4195896  0x00500593  addi x11,x0,5                689  		li a1, 5
+4195900  0x0fc10617  auipc x12,64528              690  		lw a2, color_white
+4195904  0x9c462603  lw x12,-1596(x12)                 
+4195908  0x00350693  addi x13,x10,3               691  		addi a3, a0, 3
+4195912  0x45c000ef  jal x1,1116                  692  		jal draw_horizontal_line
+4195916  0x01500513  addi x10,x0,21               696  		li a0, 21
+4195920  0x01000593  addi x11,x0,16               697  		li a1, 16
+4195924  0x0fc10617  auipc x12,64528              698  		lw a2, color_white
+4195928  0x9ac62603  lw x12,-1620(x12)                 
+4195932  0x00258693  addi x13,x11,2               699  		addi a3, a1, 2
+4195936  0x48c000ef  jal x1,1164                  700  		jal draw_vertical_line
+4195940  0x01500513  addi x10,x0,21               702  		li a0, 21
+4195944  0x00150513  addi x10,x10,1               703  		addi a0, a0, 1
+4195948  0x01000593  addi x11,x0,16               704  		li a1, 16
+4195952  0x00358593  addi x11,x11,3               705  		addi a1, a1, 3
+4195956  0x0fc10617  auipc x12,64528              706  		lw a2, color_white
+4195960  0x98c62603  lw x12,-1652(x12)                 
+4195964  0x00158693  addi x13,x11,1               707  		addi a3, a1, 1
+4195968  0x46c000ef  jal x1,1132                  708  		jal draw_vertical_line
+4195972  0x01500513  addi x10,x0,21               710  		li a0, 21
+4195976  0x00250513  addi x10,x10,2               711  		addi a0, a0, 2
+4195980  0x01000593  addi x11,x0,16               712  		li a1, 16
+4195984  0x00558593  addi x11,x11,5               713  		addi a1, a1, 5
+4195988  0x0fc10617  auipc x12,64528              714  		lw a2, color_white
+4195992  0x96c62603  lw x12,-1684(x12)                 
+4195996  0x3e8000ef  jal x1,1000                  715  		jal draw_point
+4196000  0x01500513  addi x10,x0,21               717  		li a0, 21
+4196004  0x00350513  addi x10,x10,3               718  		addi a0, a0, 3
+4196008  0x01000593  addi x11,x0,16               719  		li a1, 16
+4196012  0x00358593  addi x11,x11,3               720  		addi a1, a1, 3
+4196016  0x0fc10617  auipc x12,64528              721  		lw a2, color_white
+4196020  0x95062603  lw x12,-1712(x12)                 
+4196024  0x00158693  addi x13,x11,1               722  		addi a3, a1, 1
+4196028  0x430000ef  jal x1,1072                  723  		jal draw_vertical_line
+4196032  0x01500513  addi x10,x0,21               725  		li a0, 21
+4196036  0x00450513  addi x10,x10,4               726  		addi a0, a0, 4
+4196040  0x01000593  addi x11,x0,16               727  		li a1, 16
+4196044  0x00558593  addi x11,x11,5               728  		addi a1, a1, 5
+4196048  0x0fc10617  auipc x12,64528              729  		lw a2, color_white
+4196052  0x93062603  lw x12,-1744(x12)                 
+4196056  0x3ac000ef  jal x1,940                   730  		jal draw_point
+4196060  0x01500513  addi x10,x0,21               732  		li a0, 21
+4196064  0x00550513  addi x10,x10,5               733  		addi a0, a0, 5
+4196068  0x01000593  addi x11,x0,16               734  		li a1, 16
+4196072  0x00358593  addi x11,x11,3               735  		addi a1, a1, 3
+4196076  0x0fc10617  auipc x12,64528              736  		lw a2, color_white
+4196080  0x91462603  lw x12,-1772(x12)                 
+4196084  0x00158693  addi x13,x11,1               737  		addi a3, a1, 1
+4196088  0x3f4000ef  jal x1,1012                  738  		jal draw_vertical_line
+4196092  0x01500513  addi x10,x0,21               740  		li a0, 21
+4196096  0x00650513  addi x10,x10,6               741  		addi a0, a0, 6
+4196100  0x01000593  addi x11,x0,16               742  		li a1, 16
+4196104  0x0fc10617  auipc x12,64528              743  		lw a2, color_white
+4196108  0x8f862603  lw x12,-1800(x12)                 
+4196112  0x00258693  addi x13,x11,2               744  		addi a3, a1, 2
+4196116  0x3d8000ef  jal x1,984                   745  		jal draw_vertical_line
+4196120  0x01500513  addi x10,x0,21               749  		li a0, 21
+4196124  0x00850513  addi x10,x10,8               750  		addi a0, a0, 8
+4196128  0x01000593  addi x11,x0,16               751  		li a1, 16
+4196132  0x0fc10617  auipc x12,64528              752  		lw a2, color_white
+4196136  0x8dc62603  lw x12,-1828(x12)                 
+4196140  0x00450693  addi x13,x10,4               753  		addi a3, a0, 4 
+4196144  0x374000ef  jal x1,884                   754  		jal draw_horizontal_line
+4196148  0x01500513  addi x10,x0,21               756  		li a0, 21
+4196152  0x00850513  addi x10,x10,8               757  		addi a0, a0, 8
+4196156  0x00250513  addi x10,x10,2               758  		addi a0, a0, 2
+4196160  0x01000593  addi x11,x0,16               759  		li a1, 16
+4196164  0x0fc10617  auipc x12,64528              760  		lw a2, color_white
+4196168  0x8bc62603  lw x12,-1860(x12)                 
+4196172  0x00558693  addi x13,x11,5               761  		addi a3, a1, 5
+4196176  0x39c000ef  jal x1,924                   762  		jal draw_vertical_line
+4196180  0x01500513  addi x10,x0,21               764  		li a0, 21
+4196184  0x00850513  addi x10,x10,8               765  		addi a0, a0, 8
+4196188  0x01000593  addi x11,x0,16               766  		li a1, 16
+4196192  0x00558593  addi x11,x11,5               767  		addi a1, a1, 5
+4196196  0x0fc10617  auipc x12,64528              768  		lw a2, color_white
+4196200  0x89c62603  lw x12,-1892(x12)                 
+4196204  0x00450693  addi x13,x10,4               769  		addi a3, a0, 4 
+4196208  0x334000ef  jal x1,820                   770  		jal draw_horizontal_line
+4196212  0x01500513  addi x10,x0,21               775  		li a0, 21
+4196216  0x00e50513  addi x10,x10,14              776  		addi a0, a0, 14
+4196220  0x01000593  addi x11,x0,16               777  		li a1, 16
+4196224  0x0fc10617  auipc x12,64528              778  		lw a2, color_white
+4196228  0x88062603  lw x12,-1920(x12)                 
+4196232  0x00558693  addi x13,x11,5               779  		addi a3, a1, 5
+4196236  0x360000ef  jal x1,864                   780  		jal draw_vertical_line
+4196240  0x01500513  addi x10,x0,21               782  		li a0, 21
+4196244  0x00e50513  addi x10,x10,14              783  		addi a0, a0, 14
+4196248  0x00150513  addi x10,x10,1               784  		addi a0, a0, 1
+4196252  0x01000593  addi x11,x0,16               785  		li a1, 16
+4196256  0x0fc10617  auipc x12,64528              786  		lw a2, color_white
+4196260  0x86062603  lw x12,-1952(x12)                 
+4196264  0x00158693  addi x13,x11,1               787  		addi a3, a1, 1
+4196268  0x340000ef  jal x1,832                   788  		jal draw_vertical_line
+4196272  0x01500513  addi x10,x0,21               790  		li a0, 21
+4196276  0x00e50513  addi x10,x10,14              791  		addi a0, a0, 14
+4196280  0x00250513  addi x10,x10,2               792  		addi a0, a0, 2
+4196284  0x01000593  addi x11,x0,16               793  		li a1, 16
+4196288  0x00258593  addi x11,x11,2               794  		addi a1, a1, 2
+4196292  0x0fc10617  auipc x12,64528              795  		lw a2, color_white
+4196296  0x83c62603  lw x12,-1988(x12)                 
+4196300  0x00158693  addi x13,x11,1               796  		addi a3, a1, 1
+4196304  0x31c000ef  jal x1,796                   797  		jal draw_vertical_line
+4196308  0x01500513  addi x10,x0,21               799  		li a0, 21
+4196312  0x00e50513  addi x10,x10,14              800  		addi a0, a0, 14
+4196316  0x00350513  addi x10,x10,3               801  		addi a0, a0, 3
+4196320  0x01000593  addi x11,x0,16               802  		li a1, 16
+4196324  0x00458593  addi x11,x11,4               803  		addi a1, a1, 4
+4196328  0x0fc10617  auipc x12,64528              804  		lw a2, color_white
+4196332  0x81862603  lw x12,-2024(x12)                 
+4196336  0x00158693  addi x13,x11,1               805  		addi a3, a1, 1
+4196340  0x2f8000ef  jal x1,760                   806  		jal draw_vertical_line
+4196344  0x01500513  addi x10,x0,21               808  		li a0, 21
+4196348  0x00e50513  addi x10,x10,14              809  		addi a0, a0, 14
+4196352  0x00450513  addi x10,x10,4               810  		addi a0, a0, 4
+4196356  0x01000593  addi x11,x0,16               811  		li a1, 16
+4196360  0x0fc0f617  auipc x12,64527              812  		lw a2, color_white
+4196364  0x7f862603  lw x12,2040(x12)                  
+4196368  0x00558693  addi x13,x11,5               813  		addi a3, a1, 5
+4196372  0x2d8000ef  jal x1,728                   814  		jal draw_vertical_line
+4196376  0x01500513  addi x10,x0,21               818  		li a0, 21
+4196380  0x01450513  addi x10,x10,20              819  		addi a0, a0, 20
+4196384  0x01000593  addi x11,x0,16               820  		li a1, 16
+4196388  0x0fc0f617  auipc x12,64527              821  		lw a2, color_white
+4196392  0x7dc62603  lw x12,2012(x12)                  
+4196396  0x00450693  addi x13,x10,4               822  		addi a3, a0, 4
+4196400  0x274000ef  jal x1,628                   823  		jal draw_horizontal_line
+4196404  0x01500513  addi x10,x0,21               825  		li a0, 21
+4196408  0x01450513  addi x10,x10,20              826  		addi a0, a0, 20
+4196412  0x01000593  addi x11,x0,16               827  		li a1, 16
+4196416  0x0fc0f617  auipc x12,64527              828  		lw a2, color_white
+4196420  0x7c062603  lw x12,1984(x12)                  
+4196424  0x00158693  addi x13,x11,1               829  		addi a3, a1, 1
+4196428  0x2a0000ef  jal x1,672                   830  		jal draw_vertical_line
+4196432  0x01500513  addi x10,x0,21               832  		li a0, 21
+4196436  0x01450513  addi x10,x10,20              833  		addi a0, a0, 20
+4196440  0x01000593  addi x11,x0,16               834  		li a1, 16
+4196444  0x00258593  addi x11,x11,2               835  		addi a1, a1, 2
+4196448  0x0fc0f617  auipc x12,64527              836  		lw a2, color_white
+4196452  0x7a062603  lw x12,1952(x12)                  
+4196456  0x00250693  addi x13,x10,2               837  		addi a3, a0, 2
+4196460  0x238000ef  jal x1,568                   838  		jal draw_horizontal_line
+4196464  0x01500513  addi x10,x0,21               840  		li a0, 21
+4196468  0x01450513  addi x10,x10,20              841  		addi a0, a0, 20
+4196472  0x00250513  addi x10,x10,2               842  		addi a0, a0, 2
+4196476  0x01000593  addi x11,x0,16               843  		li a1, 16
+4196480  0x00358593  addi x11,x11,3               844  		addi a1, a1, 3
+4196484  0x0fc0f617  auipc x12,64527              845  		lw a2, color_white
+4196488  0x77c62603  lw x12,1916(x12)                  
+4196492  0x00150693  addi x13,x10,1               846  		addi a3, a0, 1
+4196496  0x214000ef  jal x1,532                   847  		jal draw_horizontal_line
+4196500  0x01500513  addi x10,x0,21               849  		li a0, 21
+4196504  0x01450513  addi x10,x10,20              850  		addi a0, a0, 20
+4196508  0x00450513  addi x10,x10,4               851  		addi a0, a0, 4
+4196512  0x01000593  addi x11,x0,16               852  		li a1, 16
+4196516  0x00358593  addi x11,x11,3               853  		addi a1, a1, 3
+4196520  0x0fc0f617  auipc x12,64527              854  		lw a2, color_white
+4196524  0x75862603  lw x12,1880(x12)                  
+4196528  0x00258693  addi x13,x11,2               855  		addi a3, a1, 2
+4196532  0x238000ef  jal x1,568                   856  		jal draw_vertical_line
+4196536  0x01500513  addi x10,x0,21               858  		li a0, 21
+4196540  0x01450513  addi x10,x10,20              859  		addi a0, a0, 20
+4196544  0x01000593  addi x11,x0,16               860  		li a1, 16
+4196548  0x00558593  addi x11,x11,5               861  		addi a1, a1, 5
+4196552  0x0fc0f617  auipc x12,64527              862  		lw a2, color_white
+4196556  0x73862603  lw x12,1848(x12)                  
+4196560  0x00450693  addi x13,x10,4               863  		addi a3, a0, 4
+4196564  0x1d0000ef  jal x1,464                   864  		jal draw_horizontal_line
+4196568  0x00001537  lui x10,1                    867  		li a0, 3000
+4196572  0xbb850513  addi x10,x10,-1096                
+4196576  0x02000893  addi x17,x0,32               868  		li a7, 32	
+4196580  0x00000073  ecall                        869  		ecall		#Pause for 100 milisec
+4196584  0x0ac010ef  jal x1,4268                  871  	jal clear_key_status
+4196588  0x00a00513  addi x10,x0,10               874  		li a0, 10
+4196592  0x02000893  addi x17,x0,32               875  		li a7, 32 
+4196596  0x00000073  ecall                        876  		ecall		#Pause for 100 milisec
+4196600  0xffff02b7  lui x5,-16                   878  		li t0, 0xFFFF0000
+4196604  0x00028293  addi x5,x5,0                      
+4196608  0xfe0286e3  beq x5,x0,-20                879  		beq t0, zero, .reset_wait
+4196612  0x0040006f  jal x0,4                     881  		j .reset
+4196616  0x0fc0f297  auipc x5,64527               884  		sw zero, p1_score, t0
+4196620  0x7002ae23  sw x0,1820(x5)                    
+4196624  0x0fc0f297  auipc x5,64527               885  		sw zero, p2_score, t0
+4196628  0x7002ac23  sw x0,1816(x5)                    
+4196632  0x07c010ef  jal x1,4220                  886  		jal clear_key_status
+4196636  0x06c010ef  jal x1,4204                  887  		jal clear_key_press
+4196640  0x214000ef  jal x1,532                   889  		jal clear_board
+4196644  0xedcff06f  jal x0,-2340                 891  		j new_game
+4196648  0xfec10113  addi x2,x2,-20               905  	addi sp, sp -20
+4196652  0x00112023  sw x1,0(x2)                  906  	sw ra, 0(sp)
+4196656  0x00812223  sw x8,4(x2)                  907  	sw s0, 4(sp)
+4196660  0x00912423  sw x9,8(x2)                  908  	sw s1, 8(sp)
+4196664  0x01212623  sw x18,12(x2)                909  	sw s2, 12(sp)
+4196668  0x01312823  sw x19,16(x2)                910  	sw s3, 16(sp)
+4196672  0x00a00433  add x8,x0,x10                912  	mv s0, a0
+4196676  0x00b004b3  add x9,x0,x11                913  	mv s1, a1
+4196680  0x00c00933  add x18,x0,x12               914  	mv s2, a2
+4196684  0x00d009b3  add x19,x0,x13               915  	mv s3, a3
+4196688  0x00000293  addi x5,x0,0                 917  	li t0, 0
+4196692  0x05328c63  beq x5,x19,88                918  	beq t0, s3, .no_mov
+4196696  0x00200293  addi x5,x0,2                 919  	li t0, 2
+4196700  0x03328663  beq x5,x19,44                920  	beq t0, s3, .down
+4196704  0x00800533  add x10,x0,x8                926  		mv a0, s0
+4196708  0x009005b3  add x11,x0,x9                927  		mv a1, s1 
+4196712  0x00558593  addi x11,x11,5               928  		addi a1, a1, 5
+4196716  0x0fc0f617  auipc x12,64527              929  		lw a2, color_black
+4196720  0x69862603  lw x12,1688(x12)                  
+4196724  0x110000ef  jal x1,272                   930  		jal draw_point
+4196728  0x00000293  addi x5,x0,0                 932  		li t0, 0
+4196732  0x02548863  beq x9,x5,48                 933  		beq s1, t0, .no_mov
+4196736  0xfff48493  addi x9,x9,-1                934  		addi s1, s1, -1
+4196740  0x02c0006f  jal x0,44                    935  		j .move
+4196744  0x00800533  add x10,x0,x8                939  		mv a0, s0
+4196748  0x009005b3  add x11,x0,x9                940  		mv a1, s1
+4196752  0x0fc0f617  auipc x12,64527              941  		lw a2, color_black
+4196756  0x67462603  lw x12,1652(x12)                  
+4196760  0x0ec000ef  jal x1,236                   942  		jal draw_point
+4196764  0x01a00293  addi x5,x0,26                944  		li t0, 26
+4196768  0x00548663  beq x9,x5,12                 945  		beq s1, t0, .no_mov
+4196772  0x00148493  addi x9,x9,1                 946  		addi s1, s1, 1
+4196776  0x0080006f  jal x0,8                     947  		j .move
+4196780  0x00000993  addi x19,x0,0                951  		li s3, 0
+4196784  0x00800533  add x10,x0,x8                954  		mv a0, s0
+4196788  0x009005b3  add x11,x0,x9                955  		mv a1, s1
+4196792  0x01200633  add x12,x0,x18               956  		mv a2, s2
+4196796  0x00500293  addi x5,x0,5                 957  		li t0, 5
+4196800  0x005586b3  add x13,x11,x5               958  		add a3, a1, t0
+4196804  0x128000ef  jal x1,296                   959  		jal draw_vertical_line
+4196808  0x00900533  add x10,x0,x9                961  	mv a0, s1
+4196812  0x013005b3  add x11,x0,x19               962  	mv a1, s3
+4196816  0x00012083  lw x1,0(x2)                  964  	lw ra, 0(sp)
+4196820  0x00412403  lw x8,4(x2)                  965  	lw s0, 4(sp)
+4196824  0x00812483  lw x9,8(x2)                  966  	lw s1, 8(sp)
+4196828  0x00c12903  lw x18,12(x2)                967  	lw s2, 12(sp)
+4196832  0x01012983  lw x19,16(x2)                968  	lw s3, 16(sp)
+4196836  0x01410113  addi x2,x2,20                969  	addi sp, sp 20
+4196840  0x00008067  jalr x0,x1,0                 971  	jr ra
+4196844  0xff010113  addi x2,x2,-16               980  	addi sp, sp, -16
+4196848  0x00112023  sw x1,0(x2)                  981  	sw ra, 0(sp)
+4196852  0x00812223  sw x8,4(x2)                  982  	sw s0, 4(sp)
+4196856  0x00912423  sw x9,8(x2)                  983  	sw s1, 8(sp)
+4196860  0x00a12623  sw x10,12(x2)                984  	sw a0, 12(sp)
+4196864  0x00a00433  add x8,x0,x10                986  	mv s0, a0
+4196868  0x00b004b3  add x9,x0,x11                987  	mv s1, a1
+4196872  0x00500293  addi x5,x0,5                 988  	li t0, 5
+4196876  0x0282da63  bge x5,x8,52                 989  	ble s0, t0, .score_row_1
+4196880  0x00600293  addi x5,x0,6                 992  	li  t0, 6
+4196884  0x405402b3  sub x5,x8,x5                 993  	sub t0, s0, t0
+4196888  0x00100313  addi x6,x0,1                 994  	li t1, 1
+4196892  0x006292b3  sll x5,x5,x6                 995  	sll t0, t0, t1
+4196896  0x00928533  add x10,x5,x9                996  	add a0, t0, s1 
+4196900  0x00300593  addi x11,x0,3                997  	li a1, 3
+4196904  0x0fc0f617  auipc x12,64527              998  	lw a2, color_white 
+4196908  0x5d862603  lw x12,1496(x12)                  
+4196912  0x054000ef  jal x1,84                    999  	jal draw_point
+4196916  0xfff40413  addi x8,x8,-1                1001 	addi s0, s0, -1
+4196920  0x00600293  addi x5,x0,6                 1002 	li t0, 6
+4196924  0xfc545ae3  bge x8,x5,-44                1003 	bge s0, t0, .score_row_2
+4196928  0x02040663  beq x8,x0,44                 1006 	beq s0, zero, .score_end
+4196932  0xfff40293  addi x5,x8,-1                1007 	addi t0, s0, -1
+4196936  0x00100313  addi x6,x0,1                 1008 	li t1, 1 # I put the number here directly without label because its use is evident
+4196940  0x006292b3  sll x5,x5,x6                 1009 	sll t0, t0, t1
+4196944  0x00928533  add x10,x5,x9                1010 	add a0, t0, s1 
+4196948  0x00100593  addi x11,x0,1                1011 	li a1, 1
+4196952  0x0fc0f617  auipc x12,64527              1012 	lw a2, color_white 
+4196956  0x5a862603  lw x12,1448(x12)                  
+4196960  0x024000ef  jal x1,36                    1013 	jal draw_point
+4196964  0xfff40413  addi x8,x8,-1                1015 	addi s0, s0, -1
+4196968  0xfd9ff06f  jal x0,-40                   1016 	j .score_row_1
+4196972  0x00012083  lw x1,0(x2)                  1019 	lw ra, 0(sp)
+4196976  0x00412403  lw x8,4(x2)                  1020 	lw s0, 4(sp)
+4196980  0x00812483  lw x9,8(x2)                  1021 	lw s1, 8(sp)
+4196984  0x00c12503  lw x10,12(x2)                1022 	lw a0, 12(sp)
+4196988  0x01010113  addi x2,x2,16                1023 	addi sp, sp, 16
+4196992  0x00008067  jalr x0,x1,0                 1025 	jr ra
+4196996  0x00600293  addi x5,x0,6                 1036 	li t0, 6
+4197000  0x005592b3  sll x5,x11,x5                1037 	sll t0, a1, t0 #Due to the size of the screen, multiply y coodinate by 64 (length of the field)
+4197004  0x00550333  add x6,x10,x5                1038 	add t1, a0, t0
+4197008  0x00200293  addi x5,x0,2                 1039 	li t0, 2
+4197012  0x00531333  sll x6,x6,x5                 1040 	sll t1, t1, t0 # Multiply the resulting coodinate by 4
+4197016  0x00330333  add x6,x6,x3                 1041 	add t1, t1, gp
+4197020  0x00c32023  sw x12,0(x6)                 1042 	sw a2, (t1)
+4197024  0x00008067  jalr x0,x1,0                 1043 	jr ra
+4197028  0xff010113  addi x2,x2,-16               1056 	addi sp, sp, -16
+4197032  0x00112023  sw x1,0(x2)                  1057 	sw ra, 0(sp)
+4197036  0x00812223  sw x8,4(x2)                  1058 	sw s0, 4(sp)
+4197040  0x00912423  sw x9,8(x2)                  1059 	sw s1, 8(sp)
+4197044  0x01212623  sw x18,12(x2)                1060 	sw s2, 12(sp)
+4197048  0x40a68433  sub x8,x13,x10               1062 	sub s0, a3, a0
+4197052  0x00a004b3  add x9,x0,x10                1063 	mv s1, a0
+4197056  0x00000913  addi x18,x0,0                1064 	li s2, 0
+4197060  0x00848533  add x10,x9,x8                1067 		add a0, s1, s0
+4197064  0xfbdff0ef  jal x1,-68                   1068 		jal draw_point
+4197068  0xfff40413  addi x8,x8,-1                1069 		addi s0, s0, -1
+4197072  0xff245ae3  bge x8,x18,-12               1071 		bge s0, s2, .horizontal_loop
+4197076  0x00012083  lw x1,0(x2)                  1073 	lw ra, 0(sp)
+4197080  0x00412403  lw x8,4(x2)                  1074 	lw s0, 4(sp)
+4197084  0x00812483  lw x9,8(x2)                  1075 	lw s1, 8(sp)
+4197088  0x00c12903  lw x18,12(x2)                1076 	lw s2, 12(sp)
+4197092  0x01010113  addi x2,x2,16                1077 	addi sp, sp, 16	
+4197096  0x00008067  jalr x0,x1,0                 1079 	jr ra
+4197100  0xff010113  addi x2,x2,-16               1091 	addi sp, sp, -16
+4197104  0x00112023  sw x1,0(x2)                  1092 	sw ra, 0(sp)
+4197108  0x00812223  sw x8,4(x2)                  1093 	sw s0, 4(sp)
+4197112  0x00912423  sw x9,8(x2)                  1094 	sw s1, 8(sp)
+4197116  0x01212623  sw x18,12(x2)                1095 	sw s2, 12(sp)
+4197120  0x40b68433  sub x8,x13,x11               1097 	sub s0, a3, a1
+4197124  0x00b004b3  add x9,x0,x11                1098 	mv s1, a1
+4197128  0x00000913  addi x18,x0,0                1099 	li s2, 0
+4197132  0x008485b3  add x11,x9,x8                1102 		add a1, s1, s0
+4197136  0xf75ff0ef  jal x1,-140                  1103 		jal draw_point
+4197140  0xfff40413  addi x8,x8,-1                1104 		addi s0, s0, -1
+4197144  0xff245ae3  bge x8,x18,-12               1106 		bge s0, s2, .vertical_loop
+4197148  0x00012083  lw x1,0(x2)                  1108 	lw ra, 0(sp)
+4197152  0x00412403  lw x8,4(x2)                  1109 	lw s0, 4(sp)
+4197156  0x00812483  lw x9,8(x2)                  1110 	lw s1, 8(sp)
+4197160  0x00c12903  lw x18,12(x2)                1111 	lw s2, 12(sp)
+4197164  0x01010113  addi x2,x2,16                1113 	addi sp, sp, 16	
+4197168  0x00008067  jalr x0,x1,0                 1115 	jr ra
+4197172  0x0fc0f297  auipc x5,64527               1123 	lw t0, color_black
+4197176  0x4d02a283  lw x5,1232(x5)                    
+4197180  0x00002337  lui x6,2                     1124 	li t1, 8192
+4197184  0x00030313  addi x6,x6,0                      
+4197188  0x00400393  addi x7,x0,4                 1125 	li t2, 4
+4197192  0x40730333  sub x6,x6,x7                 1128 		sub t1, t1, t2
+4197196  0x00330e33  add x28,x6,x3                1129 		add t3, t1, gp
+4197200  0x005e2023  sw x5,0(x28)                 1130 		sw t0, (t3)
+4197204  0x00030463  beq x6,x0,8                  1131 		beqz t1, .end_clear_loop
+4197208  0xff1ff06f  jal x0,-16                   1132 		j .start_clear_loop
+4197212  0x00008067  jalr x0,x1,0                 1136 	jr ra
+4197216  0xffc10113  addi x2,x2,-4                1145 	addi sp, sp, -4
+4197220  0x00112023  sw x1,0(x2)                  1146 	sw ra, 0(sp)
+4197224  0x00a00513  addi x10,x0,10               1149 	li a0, 10
+4197228  0x00100593  addi x11,x0,1                1150 	li a1, 1
+4197232  0x0fc0f617  auipc x12,64527              1151 	lw a2, color_red
+4197236  0x49862603  lw x12,1176(x12)                  
+4197240  0x03500693  addi x13,x0,53               1152 	li a3, 53
+4197244  0xf29ff0ef  jal x1,-216                  1153 	jal draw_horizontal_line
+4197248  0x00a00513  addi x10,x0,10               1155 	li a0, 10
+4197252  0x00100593  addi x11,x0,1                1156 	li a1, 1
+4197256  0x00158593  addi x11,x11,1               1157 	addi a1, a1, 1
+4197260  0x0fc0f617  auipc x12,64527              1158 	lw a2, color_cyan
+4197264  0x48062603  lw x12,1152(x12)                  
+4197268  0x03500693  addi x13,x0,53               1159 	li a3, 53
+4197272  0xf0dff0ef  jal x1,-244                  1160 	jal draw_horizontal_line
+4197276  0x00a00513  addi x10,x0,10               1162 	li a0, 10
+4197280  0x00100593  addi x11,x0,1                1163 	li a1, 1
+4197284  0x00258593  addi x11,x11,2               1164 	addi a1, a1, 2
+4197288  0x0fc0f617  auipc x12,64527              1165 	lw a2, color_orange
+4197292  0x46862603  lw x12,1128(x12)                  
+4197296  0x03500693  addi x13,x0,53               1166 	li a3, 53
+4197300  0xef1ff0ef  jal x1,-272                  1167 	jal draw_horizontal_line
+4197304  0x00a00513  addi x10,x0,10               1170 	li a0, 10
+4197308  0x00c00593  addi x11,x0,12               1171 	li a1, 12
+4197312  0x0fc0f617  auipc x12,64527              1172 	lw a2, color_red
+4197316  0x44862603  lw x12,1096(x12)                  
+4197320  0x03500693  addi x13,x0,53               1173 	li a3, 53
+4197324  0xed9ff0ef  jal x1,-296                  1174 	jal draw_horizontal_line
+4197328  0x00a00513  addi x10,x0,10               1176 	li a0, 10
+4197332  0x00c00593  addi x11,x0,12               1177 	li a1, 12
+4197336  0x00158593  addi x11,x11,1               1178 	addi a1, a1, 1
+4197340  0x0fc0f617  auipc x12,64527              1179 	lw a2, color_cyan
+4197344  0x43062603  lw x12,1072(x12)                  
+4197348  0x03500693  addi x13,x0,53               1180 	li a3, 53
+4197352  0xebdff0ef  jal x1,-324                  1181 	jal draw_horizontal_line
+4197356  0x00a00513  addi x10,x0,10               1183 	li a0, 10
+4197360  0x00c00593  addi x11,x0,12               1184 	li a1, 12
+4197364  0x00258593  addi x11,x11,2               1185 	addi a1, a1, 2
+4197368  0x0fc0f617  auipc x12,64527              1186 	lw a2, color_orange
+4197372  0x41862603  lw x12,1048(x12)                  
+4197376  0x03500693  addi x13,x0,53               1187 	li a3, 53
+4197380  0xea1ff0ef  jal x1,-352                  1188 	jal draw_horizontal_line
+4197384  0x01500513  addi x10,x0,21               1192 	li a0, 21
+4197388  0x00500593  addi x11,x0,5                1193 	li a1, 5
+4197392  0x0fc0f617  auipc x12,64527              1194 	lw a2, color_white
+4197396  0x3f062603  lw x12,1008(x12)                  
+4197400  0x00500693  addi x13,x0,5                1195 	li a3, 5
+4197404  0x00568693  addi x13,x13,5               1196 	addi a3, a3, 5
+4197408  0xecdff0ef  jal x1,-308                  1197 	jal draw_vertical_line
+4197412  0x01500513  addi x10,x0,21               1199 	li a0, 21
+4197416  0x00450513  addi x10,x10,4               1200 	addi a0, a0, 4
+4197420  0x00500593  addi x11,x0,5                1201 	li a1, 5
+4197424  0x00158593  addi x11,x11,1               1202 	addi a1, a1, 1
+4197428  0x0fc0f617  auipc x12,64527              1203 	lw a2, color_white
+4197432  0x3cc62603  lw x12,972(x12)                   
+4197436  0x00258693  addi x13,x11,2               1204 	addi a3, a1, 2
+4197440  0xeadff0ef  jal x1,-340                  1205 	jal draw_vertical_line
+4197444  0x01500513  addi x10,x0,21               1207 	li a0, 21
+4197448  0x00150513  addi x10,x10,1               1208 	addi a0, a0, 1
+4197452  0x00500593  addi x11,x0,5                1209 	li a1, 5
+4197456  0x00358593  addi x11,x11,3               1210 	addi a1, a1, 3
+4197460  0x0fc0f617  auipc x12,64527              1211 	lw a2, color_white
+4197464  0x3ac62603  lw x12,940(x12)                   
+4197468  0x00250693  addi x13,x10,2               1212 	addi a3, a0, 2
+4197472  0xe45ff0ef  jal x1,-444                  1213 	jal draw_horizontal_line
+4197476  0x01500513  addi x10,x0,21               1215 	li a0, 21
+4197480  0x00150513  addi x10,x10,1               1216 	addi a0, a0, 1
+4197484  0x00500593  addi x11,x0,5                1217 	li a1, 5
+4197488  0x0fc0f617  auipc x12,64527              1218 	lw a2, color_white
+4197492  0x39062603  lw x12,912(x12)                   
+4197496  0x00350693  addi x13,x10,3               1219 	addi a3, a0, 3
+4197500  0xe29ff0ef  jal x1,-472                  1220 	jal draw_horizontal_line
+4197504  0x01500513  addi x10,x0,21               1223 	li a0, 21
+4197508  0x00650513  addi x10,x10,6               1224 	addi a0, a0, 6
+4197512  0x00500593  addi x11,x0,5                1225 	li a1, 5
+4197516  0x0fc0f617  auipc x12,64527              1226 	lw a2, color_white
+4197520  0x37462603  lw x12,884(x12)                   
+4197524  0x00500693  addi x13,x0,5                1227 	li a3, 5
+4197528  0x00568693  addi x13,x13,5               1228 	addi a3, a3, 5
+4197532  0xe51ff0ef  jal x1,-432                  1229 	jal draw_vertical_line
+4197536  0x01500513  addi x10,x0,21               1231 	li a0, 21
+4197540  0x00a50513  addi x10,x10,10              1232 	addi a0, a0, 10
+4197544  0x00500593  addi x11,x0,5                1233 	li a1, 5
+4197548  0x0fc0f617  auipc x12,64527              1234 	lw a2, color_white
+4197552  0x35462603  lw x12,852(x12)                   
+4197556  0x00500693  addi x13,x0,5                1235 	li a3, 5
+4197560  0x00568693  addi x13,x13,5               1236 	addi a3, a3, 5
+4197564  0xe31ff0ef  jal x1,-464                  1237 	jal draw_vertical_line
+4197568  0x01500513  addi x10,x0,21               1239 	li a0, 21
+4197572  0x00650513  addi x10,x10,6               1240 	addi a0, a0, 6
+4197576  0x00500593  addi x11,x0,5                1241 	li a1, 5
+4197580  0x0fc0f617  auipc x12,64527              1242 	lw a2, color_white
+4197584  0x33462603  lw x12,820(x12)                   
+4197588  0x00350693  addi x13,x10,3               1243 	addi a3, a0, 3
+4197592  0xdcdff0ef  jal x1,-564                  1244 	jal draw_horizontal_line
+4197596  0x01500513  addi x10,x0,21               1246 	li a0, 21
+4197600  0x00650513  addi x10,x10,6               1247 	addi a0, a0, 6
+4197604  0x00500593  addi x11,x0,5                1248 	li a1, 5
+4197608  0x00558593  addi x11,x11,5               1249 	addi a1,  a1, 5
+4197612  0x0fc0f617  auipc x12,64527              1250 	lw a2, color_white
+4197616  0x31462603  lw x12,788(x12)                   
+4197620  0x00350693  addi x13,x10,3               1251 	addi a3, a0, 3
+4197624  0xdadff0ef  jal x1,-596                  1252 	jal draw_horizontal_line
+4197628  0x01500513  addi x10,x0,21               1255 	li a0, 21
+4197632  0x00c50513  addi x10,x10,12              1256 	addi a0, a0, 12
+4197636  0x00500593  addi x11,x0,5                1257 	li a1, 5
+4197640  0x0fc0f617  auipc x12,64527              1258 	lw a2, color_white
+4197644  0x2f862603  lw x12,760(x12)                   
+4197648  0x00500693  addi x13,x0,5                1259 	li a3, 5
+4197652  0x00568693  addi x13,x13,5               1260 	addi a3, a3, 5
+4197656  0xdd5ff0ef  jal x1,-556                  1261 	jal draw_vertical_line
+4197660  0x01500513  addi x10,x0,21               1263 	li a0, 21
+4197664  0x00d50513  addi x10,x10,13              1264 	addi a0, a0, 13
+4197668  0x00500593  addi x11,x0,5                1265 	li a1, 5
+4197672  0x0fc0f617  auipc x12,64527              1266 	lw a2, color_white
+4197676  0x2d862603  lw x12,728(x12)                   
+4197680  0x00158693  addi x13,x11,1               1267 	addi a3, a1, 1
+4197684  0xdb9ff0ef  jal x1,-584                  1268 	jal draw_vertical_line
+4197688  0x01500513  addi x10,x0,21               1270 	li a0, 21
+4197692  0x00e50513  addi x10,x10,14              1271 	addi a0, a0, 14
+4197696  0x00500593  addi x11,x0,5                1272 	li a1, 5
+4197700  0x00258593  addi x11,x11,2               1273 	addi a1, a1, 2
+4197704  0x0fc0f617  auipc x12,64527              1274 	lw a2, color_white
+4197708  0x2b862603  lw x12,696(x12)                   
+4197712  0x00158693  addi x13,x11,1               1275 	addi a3, a1, 1
+4197716  0xd99ff0ef  jal x1,-616                  1276 	jal draw_vertical_line
+4197720  0x01500513  addi x10,x0,21               1278 	li a0, 21
+4197724  0x00f50513  addi x10,x10,15              1279 	addi a0, a0, 15
+4197728  0x00500593  addi x11,x0,5                1280 	li a1, 5
+4197732  0x00458593  addi x11,x11,4               1281 	addi a1, a1, 4
+4197736  0x0fc0f617  auipc x12,64527              1282 	lw a2, color_white
+4197740  0x29862603  lw x12,664(x12)                   
+4197744  0x00158693  addi x13,x11,1               1283 	addi a3, a1, 1
+4197748  0xd79ff0ef  jal x1,-648                  1284 	jal draw_vertical_line
+4197752  0x01500513  addi x10,x0,21               1286 	li a0, 21
+4197756  0x01050513  addi x10,x10,16              1287 	addi a0, a0, 16
+4197760  0x00500593  addi x11,x0,5                1288 	li a1, 5
+4197764  0x0fc0f617  auipc x12,64527              1289 	lw a2, color_white
+4197768  0x27c62603  lw x12,636(x12)                   
+4197772  0x00500693  addi x13,x0,5                1290 	li a3, 5
+4197776  0x00568693  addi x13,x13,5               1291 	addi a3, a3, 5
+4197780  0xd59ff0ef  jal x1,-680                  1292 	jal draw_vertical_line
+4197784  0x01500513  addi x10,x0,21               1296 	li a0, 21
+4197788  0x01250513  addi x10,x10,18              1297 	addi a0, a0, 18
+4197792  0x00500593  addi x11,x0,5                1298 	li a1, 5
+4197796  0x0fc0f617  auipc x12,64527              1299 	lw a2, color_white
+4197800  0x25c62603  lw x12,604(x12)                   
+4197804  0x00500693  addi x13,x0,5                1300 	li a3, 5
+4197808  0x00568693  addi x13,x13,5               1301 	addi a3, a3, 5
+4197812  0xd39ff0ef  jal x1,-712                  1302 	jal draw_vertical_line
+4197816  0x01500513  addi x10,x0,21               1304 	li a0, 21
+4197820  0x01350513  addi x10,x10,19              1305 	addi a0, a0, 19
+4197824  0x00500593  addi x11,x0,5                1306 	li a1, 5
+4197828  0x00558593  addi x11,x11,5               1307 	addi a1, a1, 5
+4197832  0x0fc0f617  auipc x12,64527              1308 	lw a2, color_white
+4197836  0x23862603  lw x12,568(x12)                   
+4197840  0x00350693  addi x13,x10,3               1309 	addi a3, a0, 3
+4197844  0xcd1ff0ef  jal x1,-816                  1310 	jal draw_horizontal_line
+4197848  0x01500513  addi x10,x0,21               1312 	li a0, 21
+4197852  0x01350513  addi x10,x10,19              1313 	addi a0, a0, 19
+4197856  0x00500593  addi x11,x0,5                1314 	li a1, 5
+4197860  0x0fc0f617  auipc x12,64527              1315 	lw a2, color_white
+4197864  0x21c62603  lw x12,540(x12)                   
+4197868  0x00350693  addi x13,x10,3               1316 	addi a3, a0, 3
+4197872  0xcb5ff0ef  jal x1,-844                  1317 	jal draw_horizontal_line
+4197876  0x01500513  addi x10,x0,21               1319 	li a0, 21
+4197880  0x01450513  addi x10,x10,20              1320 	addi a0, a0, 20
+4197884  0x00500593  addi x11,x0,5                1321 	li a1, 5
+4197888  0x00358593  addi x11,x11,3               1322 	addi a1, a1, 3
+4197892  0x0fc0f617  auipc x12,64527              1323 	lw a2, color_white
+4197896  0x1fc62603  lw x12,508(x12)                   
+4197900  0x00250693  addi x13,x10,2               1324 	addi a3, a0, 2
+4197904  0xc95ff0ef  jal x1,-876                  1325 	jal draw_horizontal_line
+4197908  0x01500513  addi x10,x0,21               1327 	li a0, 21
+4197912  0x01650513  addi x10,x10,22              1328 	addi a0, a0, 22
+4197916  0x00500593  addi x11,x0,5                1329 	li a1, 5
+4197920  0x00458593  addi x11,x11,4               1330 	addi a1, a1, 4
+4197924  0x0fc0f617  auipc x12,64527              1331 	lw a2, color_white
+4197928  0x1dc62603  lw x12,476(x12)                   
+4197932  0xc59ff0ef  jal x1,-936                  1332 	jal draw_point
+4197936  0x00c00513  addi x10,x0,12               1336 	li a0, 12
+4197940  0x01000593  addi x11,x0,16               1337 	li a1, 16
+4197944  0x0fc0f617  auipc x12,64527              1338 	lw a2, color_white
+4197948  0x1c862603  lw x12,456(x12)                   
+4197952  0x00458693  addi x13,x11,4               1339 	addi a3, a1, 4
+4197956  0xca9ff0ef  jal x1,-856                  1340 	jal draw_vertical_line
+4197960  0x00c00513  addi x10,x0,12               1342 	li a0, 12
+4197964  0x00350513  addi x10,x10,3               1343 	addi a0, a0, 3
+4197968  0x01000593  addi x11,x0,16               1344 	li a1, 16
+4197972  0x00158593  addi x11,x11,1               1345 	addi a1, a1, 1
+4197976  0x0fc0f617  auipc x12,64527              1346 	lw a2, color_white
+4197980  0x1a862603  lw x12,424(x12)                   
+4197984  0x00158693  addi x13,x11,1               1347 	addi a3, a1, 1
+4197988  0xc89ff0ef  jal x1,-888                  1348 	jal draw_vertical_line
+4197992  0x00c00513  addi x10,x0,12               1350 	li a0, 12
+4197996  0x00150513  addi x10,x10,1               1351 	addi a0, a0, 1
+4198000  0x01000593  addi x11,x0,16               1352 	li a1, 16
+4198004  0x0fc0f617  auipc x12,64527              1353 	lw a2, color_white
+4198008  0x18c62603  lw x12,396(x12)                   
+4198012  0x00250693  addi x13,x10,2               1354 	addi a3, a0, 2
+4198016  0xc25ff0ef  jal x1,-988                  1355 	jal draw_horizontal_line
+4198020  0x00c00513  addi x10,x0,12               1357 	li a0, 12
+4198024  0x00150513  addi x10,x10,1               1358 	addi a0, a0, 1
+4198028  0x01000593  addi x11,x0,16               1359 	li a1, 16
+4198032  0x00258593  addi x11,x11,2               1360 	addi a1, a1, 2
+4198036  0x0fc0f617  auipc x12,64527              1361 	lw a2, color_white
+4198040  0x16c62603  lw x12,364(x12)                   
+4198044  0x00250693  addi x13,x10,2               1362 	addi a3, a0, 2
+4198048  0xc05ff0ef  jal x1,-1020                 1363 	jal draw_horizontal_line
+4198052  0x00c00513  addi x10,x0,12               1367 	li a0, 12
+4198056  0x00550513  addi x10,x10,5               1368 	addi a0, a0, 5
+4198060  0x01000593  addi x11,x0,16               1369 	li a1, 16
+4198064  0x0fc0f617  auipc x12,64527              1370 	lw a2, color_white
+4198068  0x15062603  lw x12,336(x12)                   
+4198072  0x00458693  addi x13,x11,4               1371 	addi a3, a1, 4
+4198076  0xc31ff0ef  jal x1,-976                  1372 	jal draw_vertical_line
+4198080  0x00c00513  addi x10,x0,12               1374 	li a0, 12
+4198084  0x00750513  addi x10,x10,7               1375 	addi a0, a0, 7
+4198088  0x01000593  addi x11,x0,16               1376 	li a1, 16
+4198092  0x0fc0f617  auipc x12,64527              1377 	lw a2, color_white
+4198096  0x13462603  lw x12,308(x12)                   
+4198100  0x00458693  addi x13,x11,4               1378 	addi a3, a1, 4
+4198104  0xc15ff0ef  jal x1,-1004                 1379 	jal draw_vertical_line
+4198108  0x00c00513  addi x10,x0,12               1381 	li a0, 12
+4198112  0x00750513  addi x10,x10,7               1382 	addi a0, a0, 7
+4198116  0x01000593  addi x11,x0,16               1383 	li a1, 16
+4198120  0x00258593  addi x11,x11,2               1384 	addi a1, a1, 2
+4198124  0x0fc0f617  auipc x12,64527              1385 	lw a2, color_black
+4198128  0x11862603  lw x12,280(x12)                   
+4198132  0xb91ff0ef  jal x1,-1136                 1386 	jal draw_point
+4198136  0x00c00513  addi x10,x0,12               1388 	li a0, 12
+4198140  0x00650513  addi x10,x10,6               1389 	addi a0, a0, 6
+4198144  0x01000593  addi x11,x0,16               1390 	li a1, 16
+4198148  0x0fc0f617  auipc x12,64527              1391 	lw a2, color_white
+4198152  0x0fc62603  lw x12,252(x12)                   
+4198156  0xb79ff0ef  jal x1,-1160                 1392 	jal draw_point
+4198160  0x00c00513  addi x10,x0,12               1394 	li a0, 12
+4198164  0x00650513  addi x10,x10,6               1395 	addi a0, a0, 6
+4198168  0x01000593  addi x11,x0,16               1396 	li a1, 16
+4198172  0x00258593  addi x11,x11,2               1397 	addi a1, a1, 2
+4198176  0x0fc0f617  auipc x12,64527              1398 	lw a2, color_white
+4198180  0x0e062603  lw x12,224(x12)                   
+4198184  0xb5dff0ef  jal x1,-1188                 1399 	jal draw_point
+4198188  0x00c00513  addi x10,x0,12               1402 	li a0, 12
+4198192  0x00950513  addi x10,x10,9               1403 	addi a0, a0, 9
+4198196  0x01000593  addi x11,x0,16               1404 	li a1, 16
+4198200  0x0fc0f617  auipc x12,64527              1405 	lw a2, color_white
+4198204  0x0c862603  lw x12,200(x12)                   
+4198208  0x00458693  addi x13,x11,4               1406 	addi a3, a1, 4
+4198212  0xba9ff0ef  jal x1,-1112                 1407 	jal draw_vertical_line
+4198216  0x00c00513  addi x10,x0,12               1409 	li a0, 12
+4198220  0x00a50513  addi x10,x10,10              1410 	addi a0, a0, 10
+4198224  0x01000593  addi x11,x0,16               1411 	li a1, 16
+4198228  0x0fc0f617  auipc x12,64527              1412 	lw a2, color_white
+4198232  0x0ac62603  lw x12,172(x12)                   
+4198236  0xb29ff0ef  jal x1,-1240                 1413 	jal draw_point
+4198240  0x00c00513  addi x10,x0,12               1415 	li a0, 12
+4198244  0x00a50513  addi x10,x10,10              1416 	addi a0, a0, 10
+4198248  0x01000593  addi x11,x0,16               1417 	li a1, 16
+4198252  0x00258593  addi x11,x11,2               1418 	addi a1, a1, 2
+4198256  0x0fc0f617  auipc x12,64527              1419 	lw a2, color_white
+4198260  0x09062603  lw x12,144(x12)                   
+4198264  0xb0dff0ef  jal x1,-1268                 1420 	jal draw_point
+4198268  0x00c00513  addi x10,x0,12               1422 	li a0, 12
+4198272  0x00a50513  addi x10,x10,10              1423 	addi a0, a0, 10
+4198276  0x01000593  addi x11,x0,16               1424 	li a1, 16
+4198280  0x00458593  addi x11,x11,4               1425 	addi a1, a1, 4
+4198284  0x0fc0f617  auipc x12,64527              1426 	lw a2, color_white
+4198288  0x07462603  lw x12,116(x12)                   
+4198292  0xaf1ff0ef  jal x1,-1296                 1427 	jal draw_point
+4198296  0x00c00513  addi x10,x0,12               1430 	li a0, 12
+4198300  0x00c50513  addi x10,x10,12              1431 	addi a0, a0, 12
+4198304  0x01000593  addi x11,x0,16               1432 	li a1, 16
+4198308  0x0fc0f617  auipc x12,64527              1433 	lw a2, color_white
+4198312  0x05c62603  lw x12,92(x12)                    
+4198316  0x00458693  addi x13,x11,4               1434 	addi a3, a1, 4
+4198320  0xb3dff0ef  jal x1,-1220                 1435 	jal draw_vertical_line
+4198324  0x00c00513  addi x10,x0,12               1437 	li a0, 12
+4198328  0x00c50513  addi x10,x10,12              1438 	addi a0, a0, 12
+4198332  0x01000593  addi x11,x0,16               1439 	li a1, 16
+4198336  0x00358593  addi x11,x11,3               1440 	addi a1, a1, 3
+4198340  0x0fc0f617  auipc x12,64527              1441 	lw a2, color_black
+4198344  0x04062603  lw x12,64(x12)                    
+4198348  0xab9ff0ef  jal x1,-1352                 1442 	jal draw_point
+4198352  0x00c00513  addi x10,x0,12               1444 	li a0, 12
+4198356  0x00d50513  addi x10,x10,13              1445 	addi a0, a0, 13
+4198360  0x01000593  addi x11,x0,16               1446 	li a1, 16
+4198364  0x0fc0f617  auipc x12,64527              1447 	lw a2, color_white
+4198368  0x02462603  lw x12,36(x12)                    
+4198372  0xaa1ff0ef  jal x1,-1376                 1448 	jal draw_point
+4198376  0x00c00513  addi x10,x0,12               1450 	li a0, 12
+4198380  0x00d50513  addi x10,x10,13              1451 	addi a0, a0, 13
+4198384  0x01000593  addi x11,x0,16               1452 	li a1, 16
+4198388  0x00258593  addi x11,x11,2               1453 	addi a1,  a1, 2
+4198392  0x0fc0f617  auipc x12,64527              1454 	lw a2, color_white
+4198396  0x00862603  lw x12,8(x12)                     
+4198400  0xa85ff0ef  jal x1,-1404                 1455 	jal draw_point
+4198404  0x00c00513  addi x10,x0,12               1457 	li a0, 12
+4198408  0x00d50513  addi x10,x10,13              1458 	addi a0, a0, 13
+4198412  0x01000593  addi x11,x0,16               1459 	li a1, 16
+4198416  0x00458593  addi x11,x11,4               1460 	addi a1,  a1, 4
+4198420  0x0fc0f617  auipc x12,64527              1461 	lw a2, color_white
+4198424  0xfec62603  lw x12,-20(x12)                   
+4198428  0xa69ff0ef  jal x1,-1432                 1462 	jal draw_point
+4198432  0x00c00513  addi x10,x0,12               1464 	li a0, 12
+4198436  0x00e50513  addi x10,x10,14              1465 	addi a0, a0, 14
+4198440  0x01000593  addi x11,x0,16               1466 	li a1, 16
+4198444  0x0fc0f617  auipc x12,64527              1467 	lw a2, color_white
+4198448  0xfd462603  lw x12,-44(x12)                   
+4198452  0x00458693  addi x13,x11,4               1468 	addi a3, a1, 4
+4198456  0xab5ff0ef  jal x1,-1356                 1469 	jal draw_vertical_line
+4198460  0x00c00513  addi x10,x0,12               1471 	li a0, 12
+4198464  0x00e50513  addi x10,x10,14              1472 	addi a0, a0, 14
+4198468  0x01000593  addi x11,x0,16               1473 	li a1, 16
+4198472  0x00158593  addi x11,x11,1               1474 	addi a1,  a1, 1
+4198476  0x0fc0f617  auipc x12,64527              1475 	lw a2, color_black
+4198480  0xfb862603  lw x12,-72(x12)                   
+4198484  0xa31ff0ef  jal x1,-1488                 1476 	jal draw_point
+4198488  0x00c00513  addi x10,x0,12               1480 	li a0, 12
+4198492  0x01050513  addi x10,x10,16              1481 	addi a0, a0, 16
+4198496  0x01000593  addi x11,x0,16               1482 	li a1, 16
+4198500  0x0fc0f617  auipc x12,64527              1483 	lw a2, color_white
+4198504  0xf9c62603  lw x12,-100(x12)                  
+4198508  0x00458693  addi x13,x11,4               1484 	addi a3, a1, 4
+4198512  0xa7dff0ef  jal x1,-1412                 1485 	jal draw_vertical_line
+4198516  0x00c00513  addi x10,x0,12               1487 	li a0, 12
+4198520  0x01050513  addi x10,x10,16              1488 	addi a0, a0, 16
+4198524  0x01000593  addi x11,x0,16               1489 	li a1, 16
+4198528  0x00358593  addi x11,x11,3               1490 	addi a1, a1, 3
+4198532  0x0fc0f617  auipc x12,64527              1491 	lw a2, color_black
+4198536  0xf8062603  lw x12,-128(x12)                  
+4198540  0x9f9ff0ef  jal x1,-1544                 1492 	jal draw_point
+4198544  0x00c00513  addi x10,x0,12               1494 	li a0, 12
+4198548  0x01150513  addi x10,x10,17              1495 	addi a0, a0, 17
+4198552  0x01000593  addi x11,x0,16               1496 	li a1, 16
+4198556  0x0fc0f617  auipc x12,64527              1497 	lw a2, color_white
+4198560  0xf6462603  lw x12,-156(x12)                  
+4198564  0x9e1ff0ef  jal x1,-1568                 1498 	jal draw_point
+4198568  0x00c00513  addi x10,x0,12               1500 	li a0, 12
+4198572  0x01150513  addi x10,x10,17              1501 	addi a0, a0, 17
+4198576  0x01000593  addi x11,x0,16               1502 	li a1, 16
+4198580  0x00258593  addi x11,x11,2               1503 	addi a1,  a1, 2
+4198584  0x0fc0f617  auipc x12,64527              1504 	lw a2, color_white
+4198588  0xf4862603  lw x12,-184(x12)                  
+4198592  0x9c5ff0ef  jal x1,-1596                 1505 	jal draw_point
+4198596  0x00c00513  addi x10,x0,12               1507 	li a0, 12
+4198600  0x01150513  addi x10,x10,17              1508 	addi a0, a0, 17
+4198604  0x01000593  addi x11,x0,16               1509 	li a1, 16
+4198608  0x00458593  addi x11,x11,4               1510 	addi a1,  a1, 4
+4198612  0x0fc0f617  auipc x12,64527              1511 	lw a2, color_white
+4198616  0xf2c62603  lw x12,-212(x12)                  
+4198620  0x9a9ff0ef  jal x1,-1624                 1512 	jal draw_point
+4198624  0x00c00513  addi x10,x0,12               1514 	li a0, 12
+4198628  0x01250513  addi x10,x10,18              1515 	addi a0, a0, 18
+4198632  0x01000593  addi x11,x0,16               1516 	li a1, 16
+4198636  0x0fc0f617  auipc x12,64527              1517 	lw a2, color_white
+4198640  0xf1462603  lw x12,-236(x12)                  
+4198644  0x00458693  addi x13,x11,4               1518 	addi a3, a1, 4
+4198648  0x9f5ff0ef  jal x1,-1548                 1519 	jal draw_vertical_line
+4198652  0x00c00513  addi x10,x0,12               1521 	li a0, 12
+4198656  0x01250513  addi x10,x10,18              1522 	addi a0, a0, 18
+4198660  0x01000593  addi x11,x0,16               1523 	li a1, 16
+4198664  0x00158593  addi x11,x11,1               1524 	addi a1,  a1, 1
+4198668  0x0fc0f617  auipc x12,64527              1525 	lw a2, color_black
+4198672  0xef862603  lw x12,-264(x12)                  
+4198676  0x971ff0ef  jal x1,-1680                 1526 	jal draw_point
+4198680  0x00c00513  addi x10,x0,12               1530 	li a0, 12
+4198684  0x01750513  addi x10,x10,23              1531 	addi a0, a0, 23
+4198688  0x01000593  addi x11,x0,16               1532 	li a1, 16
+4198692  0x0fc0f617  auipc x12,64527              1533 	lw a2, color_white
+4198696  0xedc62603  lw x12,-292(x12)                  
+4198700  0x00458693  addi x13,x11,4               1534 	addi a3, a1, 4
+4198704  0x9bdff0ef  jal x1,-1604                 1535 	jal draw_vertical_line
+4198708  0x00c00513  addi x10,x0,12               1537 	li a0, 12
+4198712  0x01650513  addi x10,x10,22              1538 	addi a0, a0, 22
+4198716  0x01000593  addi x11,x0,16               1539 	li a1, 16
+4198720  0x00158593  addi x11,x11,1               1540 	addi a1,  a1, 1
+4198724  0x0fc0f617  auipc x12,64527              1541 	lw a2, color_white
+4198728  0xebc62603  lw x12,-324(x12)                  
+4198732  0x939ff0ef  jal x1,-1736                 1542 	jal draw_point
+4198736  0x00c00513  addi x10,x0,12               1544 	li a0, 12
+4198740  0x01650513  addi x10,x10,22              1545 	addi a0, a0, 22
+4198744  0x01000593  addi x11,x0,16               1546 	li a1, 16
+4198748  0x00458593  addi x11,x11,4               1547 	addi a1, a1, 4
+4198752  0x0fc0f617  auipc x12,64527              1548 	lw a2, color_white
+4198756  0xea062603  lw x12,-352(x12)                  
+4198760  0x00250693  addi x13,x10,2               1549 	addi a3, a0, 2
+4198764  0x939ff0ef  jal x1,-1736                 1550 	jal draw_horizontal_line
+4198768  0x00c00513  addi x10,x0,12               1554 	li a0, 12
+4198772  0x01b50513  addi x10,x10,27              1555 	addi a0, a0, 27
+4198776  0x01000593  addi x11,x0,16               1556 	li a1, 16
+4198780  0x0fc0f617  auipc x12,64527              1557 	lw a2, color_white
+4198784  0xe8462603  lw x12,-380(x12)                  
+4198788  0x00458693  addi x13,x11,4               1558 	addi a3, a1, 4
+4198792  0x965ff0ef  jal x1,-1692                 1559 	jal draw_vertical_line
+4198796  0x00c00513  addi x10,x0,12               1561 	li a0, 12
+4198800  0x01d50513  addi x10,x10,29              1562 	addi a0, a0, 29
+4198804  0x01000593  addi x11,x0,16               1563 	li a1, 16
+4198808  0x0fc0f617  auipc x12,64527              1564 	lw a2, color_white
+4198812  0xe6862603  lw x12,-408(x12)                  
+4198816  0x00458693  addi x13,x11,4               1565 	addi a3, a1, 4
+4198820  0x949ff0ef  jal x1,-1720                 1566 	jal draw_vertical_line		
+4198824  0x00c00513  addi x10,x0,12               1568 	li a0, 12
+4198828  0x01c50513  addi x10,x10,28              1569 	addi a0, a0, 28
+4198832  0x01000593  addi x11,x0,16               1570 	li a1, 16
+4198836  0x0fc0f617  auipc x12,64527              1571 	lw a2, color_white
+4198840  0xe4c62603  lw x12,-436(x12)                  
+4198844  0x8c9ff0ef  jal x1,-1848                 1572 	jal draw_point
+4198848  0x00c00513  addi x10,x0,12               1574 	li a0, 12
+4198852  0x01c50513  addi x10,x10,28              1575 	addi a0, a0, 28
+4198856  0x01000593  addi x11,x0,16               1576 	li a1, 16
+4198860  0x00458593  addi x11,x11,4               1577 	addi a1, a1, 4
+4198864  0x0fc0f617  auipc x12,64527              1578 	lw a2, color_white
+4198868  0xe3062603  lw x12,-464(x12)                  
+4198872  0x8adff0ef  jal x1,-1876                 1579 	jal draw_point
+4198876  0x00c00513  addi x10,x0,12               1583 	li a0, 12
+4198880  0x01f50513  addi x10,x10,31              1584 	addi a0, a0, 31
+4198884  0x01000593  addi x11,x0,16               1585 	li a1, 16
+4198888  0x0fc0f617  auipc x12,64527              1586 	lw a2, color_white
+4198892  0xe1862603  lw x12,-488(x12)                  
+4198896  0x00458693  addi x13,x11,4               1587 	addi a3, a1, 4
+4198900  0x8f9ff0ef  jal x1,-1800                 1588 	jal draw_vertical_line
+4198904  0x00c00513  addi x10,x0,12               1590 	li a0, 12
+4198908  0x02150513  addi x10,x10,33              1591 	addi a0, a0, 33
+4198912  0x01000593  addi x11,x0,16               1592 	li a1, 16
+4198916  0x0fc0f617  auipc x12,64527              1593 	lw a2, color_white
+4198920  0xdfc62603  lw x12,-516(x12)                  
+4198924  0x00458693  addi x13,x11,4               1594 	addi a3, a1, 4
+4198928  0x8ddff0ef  jal x1,-1828                 1595 	jal draw_vertical_line
+4198932  0x00c00513  addi x10,x0,12               1597 	li a0, 12
+4198936  0x02150513  addi x10,x10,33              1598 	addi a0, a0, 33
+4198940  0x01000593  addi x11,x0,16               1599 	li a1, 16
+4198944  0x00258593  addi x11,x11,2               1600 	addi a1, a1, 2
+4198948  0x0fc0f617  auipc x12,64527              1601 	lw a2, color_black
+4198952  0xde062603  lw x12,-544(x12)                  
+4198956  0x859ff0ef  jal x1,-1960                 1602 	jal draw_point
+4198960  0x00c00513  addi x10,x0,12               1604 	li a0, 12
+4198964  0x02050513  addi x10,x10,32              1605 	addi a0, a0, 32
+4198968  0x01000593  addi x11,x0,16               1606 	li a1, 16
+4198972  0x0fc0f617  auipc x12,64527              1607 	lw a2, color_white
+4198976  0xdc462603  lw x12,-572(x12)                  
+4198980  0x841ff0ef  jal x1,-1984                 1608 	jal draw_point
+4198984  0x00c00513  addi x10,x0,12               1610 	li a0, 12
+4198988  0x02050513  addi x10,x10,32              1611 	addi a0, a0, 32
+4198992  0x01000593  addi x11,x0,16               1612 	li a1, 16
+4198996  0x00258593  addi x11,x11,2               1613 	addi a1, a1, 2
+4199000  0x0fc0f617  auipc x12,64527              1614 	lw a2, color_white
+4199004  0xda862603  lw x12,-600(x12)                  
+4199008  0x825ff0ef  jal x1,-2012                 1615 	jal draw_point
+4199012  0x00c00513  addi x10,x0,12               1619 	li a0, 12
+4199016  0x02450513  addi x10,x10,36              1620 	addi a0, a0, 36
+4199020  0x01000593  addi x11,x0,16               1621 	li a1, 16
+4199024  0x00158593  addi x11,x11,1               1622 	addi a1, a1, 1
+4199028  0x0fc0f617  auipc x12,64527              1623 	lw a2, color_white
+4199032  0xd8c62603  lw x12,-628(x12)                  
+4199036  0x809ff0ef  jal x1,-2040                 1624 	jal draw_point
+4199040  0x00c00513  addi x10,x0,12               1626 	li a0, 12
+4199044  0x02550513  addi x10,x10,37              1627 	addi a0, a0, 37
+4199048  0x01000593  addi x11,x0,16               1628 	li a1, 16
+4199052  0x0fc0f617  auipc x12,64527              1629 	lw a2, color_white
+4199056  0xd7462603  lw x12,-652(x12)                  
+4199060  0x00150693  addi x13,x10,1               1630 	addi a3, a0, 1
+4199064  0x80dff0ef  jal x1,-2036                 1631 	jal draw_horizontal_line	
+4199068  0x00c00513  addi x10,x0,12               1633 	li a0, 12
+4199072  0x02750513  addi x10,x10,39              1634 	addi a0, a0, 39
+4199076  0x01000593  addi x11,x0,16               1635 	li a1, 16
+4199080  0x00158593  addi x11,x11,1               1636 	addi a1, a1, 1
+4199084  0x0fc0f617  auipc x12,64527              1637 	lw a2, color_white
+4199088  0xd5462603  lw x12,-684(x12)                  
+4199092  0xfd0ff0ef  jal x1,-2096                 1638 	jal draw_point
+4199096  0x00c00513  addi x10,x0,12               1640 	li a0, 12
+4199100  0x02650513  addi x10,x10,38              1641 	addi a0, a0, 38
+4199104  0x01000593  addi x11,x0,16               1642 	li a1, 16
+4199108  0x00258593  addi x11,x11,2               1643 	addi a1, a1, 2
+4199112  0x0fc0f617  auipc x12,64527              1644 	lw a2, color_white
+4199116  0xd3862603  lw x12,-712(x12)                  
+4199120  0xfb4ff0ef  jal x1,-2124                 1645 	jal draw_point
+4199124  0x00c00513  addi x10,x0,12               1647 	li a0, 12
+4199128  0x02550513  addi x10,x10,37              1648 	addi a0, a0, 37
+4199132  0x01000593  addi x11,x0,16               1649 	li a1, 16
+4199136  0x00358593  addi x11,x11,3               1650 	addi a1, a1, 3
+4199140  0x0fc0f617  auipc x12,64527              1651 	lw a2, color_white
+4199144  0xd1c62603  lw x12,-740(x12)                  
+4199148  0xf98ff0ef  jal x1,-2152                 1652 	jal draw_point
+4199152  0x00c00513  addi x10,x0,12               1654 	li a0, 12
+4199156  0x02450513  addi x10,x10,36              1655 	addi a0, a0, 36
+4199160  0x01000593  addi x11,x0,16               1656 	li a1, 16
+4199164  0x00458593  addi x11,x11,4               1657 	addi a1, a1, 4
+4199168  0x0fc0f617  auipc x12,64527              1658 	lw a2, color_white
+4199172  0xd0062603  lw x12,-768(x12)                  
+4199176  0x00350693  addi x13,x10,3               1659 	addi a3, a0, 3
+4199180  0xf98ff0ef  jal x1,-2152                 1660 	jal draw_horizontal_line
+4199184  0x00400513  addi x10,x0,4                1665 	li a0, 4
+4199188  0x01800593  addi x11,x0,24               1666 	li a1, 24
+4199192  0x0fc0f617  auipc x12,64527              1667 	lw a2, color_white
+4199196  0xce862603  lw x12,-792(x12)                  
+4199200  0x00458693  addi x13,x11,4               1668 	addi a3, a1, 4
+4199204  0xfc8ff0ef  jal x1,-2104                 1669 	jal draw_vertical_line
+4199208  0x00400513  addi x10,x0,4                1671 	li a0, 4
+4199212  0x00150513  addi x10,x10,1               1672 	addi a0, a0, 1
+4199216  0x01800593  addi x11,x0,24               1673 	li a1, 24
+4199220  0x0fc0f617  auipc x12,64527              1674 	lw a2, color_white
+4199224  0xccc62603  lw x12,-820(x12)                  
+4199228  0xf48ff0ef  jal x1,-2232                 1675 	jal draw_point
+4199232  0x00400513  addi x10,x0,4                1677 	li a0, 4
+4199236  0x00150513  addi x10,x10,1               1678 	addi a0, a0, 1
+4199240  0x01800593  addi x11,x0,24               1679 	li a1, 24
+4199244  0x00258593  addi x11,x11,2               1680 	addi a1, a1, 2
+4199248  0x0fc0f617  auipc x12,64527              1681 	lw a2, color_white
+4199252  0xcb062603  lw x12,-848(x12)                  
+4199256  0xf2cff0ef  jal x1,-2260                 1682 	jal draw_point
+4199260  0x00400513  addi x10,x0,4                1684 	li a0, 4
+4199264  0x00150513  addi x10,x10,1               1685 	addi a0, a0, 1
+4199268  0x01800593  addi x11,x0,24               1686 	li a1, 24
+4199272  0x00458593  addi x11,x11,4               1687 	addi a1, a1, 4
+4199276  0x0fc0f617  auipc x12,64527              1688 	lw a2, color_white
+4199280  0xc9462603  lw x12,-876(x12)                  
+4199284  0xf10ff0ef  jal x1,-2288                 1689 	jal draw_point																															
+4199288  0x00400513  addi x10,x0,4                1693 	li a0, 4
+4199292  0x00550513  addi x10,x10,5               1694 	addi a0, a0, 5
+4199296  0x01800593  addi x11,x0,24               1695 	li a1, 24
+4199300  0x0fc0f617  auipc x12,64527              1696 	lw a2, color_white
+4199304  0xc7c62603  lw x12,-900(x12)                  
+4199308  0x00458693  addi x13,x11,4               1697 	addi a3, a1, 4
+4199312  0xf5cff0ef  jal x1,-2212                 1698 	jal draw_vertical_line
+4199316  0x00400513  addi x10,x0,4                1700 	li a0, 4
+4199320  0x00350513  addi x10,x10,3               1701 	addi a0, a0, 3
+4199324  0x01800593  addi x11,x0,24               1702 	li a1, 24
+4199328  0x0fc0f617  auipc x12,64527              1703 	lw a2, color_white
+4199332  0xc6062603  lw x12,-928(x12)                  
+4199336  0x00458693  addi x13,x11,4               1704 	addi a3, a1, 4
+4199340  0xf40ff0ef  jal x1,-2240                 1705 	jal draw_vertical_line
+4199344  0x00400513  addi x10,x0,4                1707 	li a0, 4
+4199348  0x00550513  addi x10,x10,5               1708 	addi a0, a0, 5
+4199352  0x01800593  addi x11,x0,24               1709 	li a1, 24
+4199356  0x00258593  addi x11,x11,2               1710 	addi a1, a1, 2
+4199360  0x0fc0f617  auipc x12,64527              1711 	lw a2, color_black
+4199364  0xc4462603  lw x12,-956(x12)                  
+4199368  0xebcff0ef  jal x1,-2372                 1712 	jal draw_point
+4199372  0x00400513  addi x10,x0,4                1714 	li a0, 4
+4199376  0x00450513  addi x10,x10,4               1715 	addi a0, a0, 4
+4199380  0x01800593  addi x11,x0,24               1716 	li a1, 24
+4199384  0x0fc0f617  auipc x12,64527              1717 	lw a2, color_white
+4199388  0xc2862603  lw x12,-984(x12)                  
+4199392  0xea4ff0ef  jal x1,-2396                 1718 	jal draw_point
+4199396  0x00400513  addi x10,x0,4                1720 	li a0, 4
+4199400  0x00450513  addi x10,x10,4               1721 	addi a0, a0, 4
+4199404  0x01800593  addi x11,x0,24               1722 	li a1, 24
+4199408  0x00258593  addi x11,x11,2               1723 	addi a1, a1, 2
+4199412  0x0fc0f617  auipc x12,64527              1724 	lw a2, color_white
+4199416  0xc0c62603  lw x12,-1012(x12)                 
+4199420  0xe88ff0ef  jal x1,-2424                 1725 	jal draw_point					
+4199424  0x00400513  addi x10,x0,4                1729 	li a0, 4
+4199428  0x00750513  addi x10,x10,7               1730 	addi a0, a0, 7
+4199432  0x01800593  addi x11,x0,24               1731 	li a1, 24
+4199436  0x0fc0f617  auipc x12,64527              1732 	lw a2, color_white
+4199440  0xbf462603  lw x12,-1036(x12)                 
+4199444  0x00458693  addi x13,x11,4               1733 	addi a3, a1, 4
+4199448  0xed4ff0ef  jal x1,-2348                 1734 	jal draw_vertical_line
+4199452  0x00400513  addi x10,x0,4                1736 	li a0, 4
+4199456  0x00850513  addi x10,x10,8               1737 	addi a0, a0, 8
+4199460  0x01800593  addi x11,x0,24               1738 	li a1, 24
+4199464  0x00158593  addi x11,x11,1               1739 	addi a1, a1, 1
+4199468  0x0fc0f617  auipc x12,64527              1740 	lw a2, color_white
+4199472  0xbd462603  lw x12,-1068(x12)                 
+4199476  0xe50ff0ef  jal x1,-2480                 1741 	jal draw_point
+4199480  0x00400513  addi x10,x0,4                1743 	li a0, 4
+4199484  0x00950513  addi x10,x10,9               1744 	addi a0, a0, 9
+4199488  0x01800593  addi x11,x0,24               1745 	li a1, 24
+4199492  0x00258593  addi x11,x11,2               1746 	addi a1, a1, 2
+4199496  0x0fc0f617  auipc x12,64527              1747 	lw a2, color_white
+4199500  0xbb862603  lw x12,-1096(x12)                 
+4199504  0xe34ff0ef  jal x1,-2508                 1748 	jal draw_point
+4199508  0x00400513  addi x10,x0,4                1750 	li a0, 4
+4199512  0x00a50513  addi x10,x10,10              1751 	addi a0, a0, 10
+4199516  0x01800593  addi x11,x0,24               1752 	li a1, 24
+4199520  0x00358593  addi x11,x11,3               1753 	addi a1, a1, 3
+4199524  0x0fc0f617  auipc x12,64527              1754 	lw a2, color_white
+4199528  0xb9c62603  lw x12,-1124(x12)                 
+4199532  0xe18ff0ef  jal x1,-2536                 1755 	jal draw_point
+4199536  0x00400513  addi x10,x0,4                1757 	li a0, 4
+4199540  0x00b50513  addi x10,x10,11              1758 	addi a0, a0, 11
+4199544  0x01800593  addi x11,x0,24               1759 	li a1, 24
+4199548  0x0fc0f617  auipc x12,64527              1760 	lw a2, color_white
+4199552  0xb8462603  lw x12,-1148(x12)                 
+4199556  0x00458693  addi x13,x11,4               1761 	addi a3, a1, 4
+4199560  0xe64ff0ef  jal x1,-2460                 1762 	jal draw_vertical_line
+4199564  0x00400513  addi x10,x0,4                1765 	li a0, 4
+4199568  0x00d50513  addi x10,x10,13              1766 	addi a0, a0, 13
+4199572  0x01800593  addi x11,x0,24               1767 	li a1, 24
+4199576  0x0fc0f617  auipc x12,64527              1768 	lw a2, color_white
+4199580  0xb6862603  lw x12,-1176(x12)                 
+4199584  0x00458693  addi x13,x11,4               1769 	addi a3, a1, 4
+4199588  0xe48ff0ef  jal x1,-2488                 1770 	jal draw_vertical_line
+4199592  0x00400513  addi x10,x0,4                1772 	li a0, 4
+4199596  0x00e50513  addi x10,x10,14              1773 	addi a0, a0, 14
+4199600  0x01800593  addi x11,x0,24               1774 	li a1, 24
+4199604  0x0fc0f617  auipc x12,64527              1775 	lw a2, color_white
+4199608  0xb4c62603  lw x12,-1204(x12)                 
+4199612  0xdc8ff0ef  jal x1,-2616                 1776 	jal draw_point
+4199616  0x00400513  addi x10,x0,4                1778 	li a0, 4
+4199620  0x00e50513  addi x10,x10,14              1779 	addi a0, a0, 14
+4199624  0x01800593  addi x11,x0,24               1780 	li a1, 24
+4199628  0x00258593  addi x11,x11,2               1781 	addi a1, a1, 2
+4199632  0x0fc0f617  auipc x12,64527              1782 	lw a2, color_white
+4199636  0xb3062603  lw x12,-1232(x12)                 
+4199640  0xdacff0ef  jal x1,-2644                 1783 	jal draw_point
+4199644  0x00400513  addi x10,x0,4                1785 	li a0, 4
+4199648  0x00e50513  addi x10,x10,14              1786 	addi a0, a0, 14
+4199652  0x01800593  addi x11,x0,24               1787 	li a1, 24
+4199656  0x00458593  addi x11,x11,4               1788 	addi a1, a1, 4
+4199660  0x0fc0f617  auipc x12,64527              1789 	lw a2, color_white
+4199664  0xb1462603  lw x12,-1260(x12)                 
+4199668  0xd90ff0ef  jal x1,-2672                 1790 	jal draw_point		
+4199672  0x00400513  addi x10,x0,4                1794 	li a0, 4
+4199676  0x01050513  addi x10,x10,16              1795 	addi a0, a0, 16
+4199680  0x01800593  addi x11,x0,24               1796 	li a1, 24
+4199684  0x0fc0f617  auipc x12,64527              1797 	lw a2, color_white
+4199688  0xafc62603  lw x12,-1284(x12)                 
+4199692  0x00458693  addi x13,x11,4               1798 	addi a3, a1, 4
+4199696  0xddcff0ef  jal x1,-2596                 1799 	jal draw_vertical_line
+4199700  0x00400513  addi x10,x0,4                1801 	li a0, 4
+4199704  0x01050513  addi x10,x10,16              1802 	addi a0, a0, 16
+4199708  0x01800593  addi x11,x0,24               1803 	li a1, 24
+4199712  0x00358593  addi x11,x11,3               1804 	addi a1, a1, 3
+4199716  0x0fc0f617  auipc x12,64527              1805 	lw a2, color_black
+4199720  0xae062603  lw x12,-1312(x12)                 
+4199724  0xd58ff0ef  jal x1,-2728                 1806 	jal draw_point
+4199728  0x00400513  addi x10,x0,4                1808 	li a0, 4
+4199732  0x01150513  addi x10,x10,17              1809 	addi a0, a0, 17
+4199736  0x01800593  addi x11,x0,24               1810 	li a1, 24
+4199740  0x0fc0f617  auipc x12,64527              1811 	lw a2, color_white
+4199744  0xac462603  lw x12,-1340(x12)                 
+4199748  0xd40ff0ef  jal x1,-2752                 1812 	jal draw_point
+4199752  0x00400513  addi x10,x0,4                1814 	li a0, 4
+4199756  0x01150513  addi x10,x10,17              1815 	addi a0, a0, 17
+4199760  0x01800593  addi x11,x0,24               1816 	li a1, 24
+4199764  0x00258593  addi x11,x11,2               1817 	addi a1,  a1, 2
+4199768  0x0fc0f617  auipc x12,64527              1818 	lw a2, color_white
+4199772  0xaa862603  lw x12,-1368(x12)                 
+4199776  0xd24ff0ef  jal x1,-2780                 1819 	jal draw_point
+4199780  0x00400513  addi x10,x0,4                1821 	li a0, 4
+4199784  0x01150513  addi x10,x10,17              1822 	addi a0, a0, 17
+4199788  0x01800593  addi x11,x0,24               1823 	li a1, 24
+4199792  0x00458593  addi x11,x11,4               1824 	addi a1,  a1, 4
+4199796  0x0fc0f617  auipc x12,64527              1825 	lw a2, color_white
+4199800  0xa8c62603  lw x12,-1396(x12)                 
+4199804  0xd08ff0ef  jal x1,-2808                 1826 	jal draw_point
+4199808  0x00400513  addi x10,x0,4                1828 	li a0, 4
+4199812  0x01250513  addi x10,x10,18              1829 	addi a0, a0, 18
+4199816  0x01800593  addi x11,x0,24               1830 	li a1, 24
+4199820  0x0fc0f617  auipc x12,64527              1831 	lw a2, color_white
+4199824  0xa7462603  lw x12,-1420(x12)                 
+4199828  0x00458693  addi x13,x11,4               1832 	addi a3, a1, 4
+4199832  0xd54ff0ef  jal x1,-2732                 1833 	jal draw_vertical_line
+4199836  0x00400513  addi x10,x0,4                1835 	li a0, 4
+4199840  0x01250513  addi x10,x10,18              1836 	addi a0, a0, 18
+4199844  0x01800593  addi x11,x0,24               1837 	li a1, 24
+4199848  0x00158593  addi x11,x11,1               1838 	addi a1,  a1, 1
+4199852  0x0fc0f617  auipc x12,64527              1839 	lw a2, color_black
+4199856  0xa5862603  lw x12,-1448(x12)                 
+4199860  0xcd0ff0ef  jal x1,-2864                 1840 	jal draw_point
+4199864  0x00400513  addi x10,x0,4                1843 	li a0, 4
+4199868  0x01450513  addi x10,x10,20              1844 	addi a0, a0, 20
+4199872  0x01800593  addi x11,x0,24               1845 	li a1, 24
+4199876  0x0fc0f617  auipc x12,64527              1846 	lw a2, color_white
+4199880  0xa3c62603  lw x12,-1476(x12)                 
+4199884  0x00250693  addi x13,x10,2               1847 	addi a3, a0, 2
+4199888  0xcd4ff0ef  jal x1,-2860                 1848 	jal draw_horizontal_line
+4199892  0x00400513  addi x10,x0,4                1850 	li a0, 4
+4199896  0x01550513  addi x10,x10,21              1851 	addi a0, a0, 21
+4199900  0x01800593  addi x11,x0,24               1852 	li a1, 24
+4199904  0x0fc0f617  auipc x12,64527              1853 	lw a2, color_white
+4199908  0xa2062603  lw x12,-1504(x12)                 
+4199912  0x00458693  addi x13,x11,4               1854 	addi a3, a1, 4
+4199916  0xd00ff0ef  jal x1,-2816                 1855 	jal draw_vertical_line
+4199920  0x00400513  addi x10,x0,4                1859 	li a0, 4
+4199924  0x01850513  addi x10,x10,24              1860 	addi a0, a0, 24
+4199928  0x01800593  addi x11,x0,24               1861 	li a1, 24
+4199932  0x0fc0f617  auipc x12,64527              1862 	lw a2, color_white
+4199936  0xa0462603  lw x12,-1532(x12)                 
+4199940  0x00458693  addi x13,x11,4               1863 	addi a3, a1, 4
+4199944  0xce4ff0ef  jal x1,-2844                 1864 	jal draw_vertical_line
+4199948  0x00400513  addi x10,x0,4                1866 	li a0, 4
+4199952  0x01a50513  addi x10,x10,26              1867 	addi a0, a0, 26
+4199956  0x01800593  addi x11,x0,24               1868 	li a1, 24
+4199960  0x0fc0f617  auipc x12,64527              1869 	lw a2, color_white
+4199964  0x9e862603  lw x12,-1560(x12)                 
+4199968  0x00458693  addi x13,x11,4               1870 	addi a3, a1, 4
+4199972  0xcc8ff0ef  jal x1,-2872                 1871 	jal draw_vertical_line		
+4199976  0x00400513  addi x10,x0,4                1873 	li a0, 4
+4199980  0x01950513  addi x10,x10,25              1874 	addi a0, a0, 25
+4199984  0x01800593  addi x11,x0,24               1875 	li a1, 24
+4199988  0x0fc0f617  auipc x12,64527              1876 	lw a2, color_white
+4199992  0x9cc62603  lw x12,-1588(x12)                 
+4199996  0xc48ff0ef  jal x1,-3000                 1877 	jal draw_point
+4200000  0x00400513  addi x10,x0,4                1879 	li a0, 4
+4200004  0x01950513  addi x10,x10,25              1880 	addi a0, a0, 25
+4200008  0x01800593  addi x11,x0,24               1881 	li a1, 24
+4200012  0x00458593  addi x11,x11,4               1882 	addi a1, a1, 4
+4200016  0x0fc0f617  auipc x12,64527              1883 	lw a2, color_white
+4200020  0x9b062603  lw x12,-1616(x12)                 
+4200024  0xc2cff0ef  jal x1,-3028                 1884 	jal draw_point
+4200028  0x00400513  addi x10,x0,4                1888 	li a0, 4
+4200032  0x02050513  addi x10,x10,32              1889 	addi a0, a0, 32
+4200036  0x01800593  addi x11,x0,24               1890 	li a1, 24
+4200040  0x0fc0f617  auipc x12,64527              1891 	lw a2, color_white
+4200044  0x99862603  lw x12,-1640(x12)                 
+4200048  0x00458693  addi x13,x11,4               1892 	addi a3, a1, 4
+4200052  0xc78ff0ef  jal x1,-2952                 1893 	jal draw_vertical_line
+4200056  0x00400513  addi x10,x0,4                1895 	li a0, 4
+4200060  0x01e50513  addi x10,x10,30              1896 	addi a0, a0, 30
+4200064  0x01800593  addi x11,x0,24               1897 	li a1, 24
+4200068  0x0fc0f617  auipc x12,64527              1898 	lw a2, color_white
+4200072  0x97c62603  lw x12,-1668(x12)                 
+4200076  0x00458693  addi x13,x11,4               1899 	addi a3, a1, 4
+4200080  0xc5cff0ef  jal x1,-2980                 1900 	jal draw_vertical_line
+4200084  0x00400513  addi x10,x0,4                1902 	li a0, 4
+4200088  0x02050513  addi x10,x10,32              1903 	addi a0, a0, 32
+4200092  0x01800593  addi x11,x0,24               1904 	li a1, 24
+4200096  0x00258593  addi x11,x11,2               1905 	addi a1, a1, 2
+4200100  0x0fc0f617  auipc x12,64527              1906 	lw a2, color_black
+4200104  0x96062603  lw x12,-1696(x12)                 
+4200108  0xbd8ff0ef  jal x1,-3112                 1907 	jal draw_point
+4200112  0x00400513  addi x10,x0,4                1909 	li a0, 4
+4200116  0x01f50513  addi x10,x10,31              1910 	addi a0, a0, 31
+4200120  0x01800593  addi x11,x0,24               1911 	li a1, 24
+4200124  0x0fc0f617  auipc x12,64527              1912 	lw a2, color_white
+4200128  0x94462603  lw x12,-1724(x12)                 
+4200132  0xbc0ff0ef  jal x1,-3136                 1913 	jal draw_point
+4200136  0x00400513  addi x10,x0,4                1915 	li a0, 4
+4200140  0x01f50513  addi x10,x10,31              1916 	addi a0, a0, 31
+4200144  0x01800593  addi x11,x0,24               1917 	li a1, 24
+4200148  0x00258593  addi x11,x11,2               1918 	addi a1, a1, 2
+4200152  0x0fc0f617  auipc x12,64527              1919 	lw a2, color_white
+4200156  0x92862603  lw x12,-1752(x12)                 
+4200160  0xba4ff0ef  jal x1,-3164                 1920 	jal draw_point
+4200164  0x00400513  addi x10,x0,4                1923 	li a0, 4
+4200168  0x02250513  addi x10,x10,34              1924 	addi a0, a0, 34
+4200172  0x01800593  addi x11,x0,24               1925 	li a1, 24
+4200176  0x0fc0f617  auipc x12,64527              1926 	lw a2, color_white
+4200180  0x91062603  lw x12,-1776(x12)                 
+4200184  0x00250693  addi x13,x10,2               1927 	addi a3, a0, 2
+4200188  0xba8ff0ef  jal x1,-3160                 1928 	jal draw_horizontal_line
+4200192  0x00400513  addi x10,x0,4                1930 	li a0, 4
+4200196  0x02350513  addi x10,x10,35              1931 	addi a0, a0, 35
+4200200  0x01800593  addi x11,x0,24               1932 	li a1, 24
+4200204  0x0fc0f617  auipc x12,64527              1933 	lw a2, color_white
+4200208  0x8f462603  lw x12,-1804(x12)                 
+4200212  0x00458693  addi x13,x11,4               1934 	addi a3, a1, 4
+4200216  0xbd4ff0ef  jal x1,-3116                 1935 	jal draw_vertical_line
+4200220  0x00400513  addi x10,x0,4                1937 	li a0, 4
+4200224  0x02250513  addi x10,x10,34              1938 	addi a0, a0, 34
+4200228  0x01800593  addi x11,x0,24               1939 	li a1, 24
+4200232  0x00458593  addi x11,x11,4               1940 	addi a1, a1, 4
+4200236  0x0fc0f617  auipc x12,64527              1941 	lw a2, color_white
+4200240  0x8d462603  lw x12,-1836(x12)                 
+4200244  0x00250693  addi x13,x10,2               1942 	addi a3, a0, 2
+4200248  0xb6cff0ef  jal x1,-3220                 1943 	jal draw_horizontal_line
+4200252  0x00400513  addi x10,x0,4                1946 	li a0, 4
+4200256  0x02650513  addi x10,x10,38              1947 	addi a0, a0, 38
+4200260  0x01800593  addi x11,x0,24               1948 	li a1, 24
+4200264  0x0fc0f617  auipc x12,64527              1949 	lw a2, color_white
+4200268  0x8b862603  lw x12,-1864(x12)                 
+4200272  0x00158693  addi x13,x11,1               1950 	addi a3, a1, 1
+4200276  0xb98ff0ef  jal x1,-3176                 1951 	jal draw_vertical_line
+4200280  0x00400513  addi x10,x0,4                1953 	li a0, 4
+4200284  0x02750513  addi x10,x10,39              1954 	addi a0, a0, 39
+4200288  0x01800593  addi x11,x0,24               1955 	li a1, 24
+4200292  0x00258593  addi x11,x11,2               1956 	addi, a1, a1, 2
+4200296  0x0fc0f617  auipc x12,64527              1957 	lw a2, color_white
+4200300  0x89862603  lw x12,-1896(x12)                 
+4200304  0x00158693  addi x13,x11,1               1958 	addi a3, a1, 1
+4200308  0xb78ff0ef  jal x1,-3208                 1959 	jal draw_vertical_line
+4200312  0x00400513  addi x10,x0,4                1961 	li a0, 4
+4200316  0x02850513  addi x10,x10,40              1962 	addi a0, a0, 40
+4200320  0x01800593  addi x11,x0,24               1963 	li a1, 24
+4200324  0x00458593  addi x11,x11,4               1964 	addi a1, a1, 4
+4200328  0x0fc0f617  auipc x12,64527              1965 	lw a2, color_white
+4200332  0x87862603  lw x12,-1928(x12)                 
+4200336  0xaf4ff0ef  jal x1,-3340                 1966 	jal draw_point
+4200340  0x00400513  addi x10,x0,4                1968 	li a0, 4
+4200344  0x02950513  addi x10,x10,41              1969 	addi a0, a0, 41
+4200348  0x01800593  addi x11,x0,24               1970 	li a1, 24
+4200352  0x00258593  addi x11,x11,2               1971 	addi, a1, a1, 2
+4200356  0x0fc0f617  auipc x12,64527              1972 	lw a2, color_white
+4200360  0x85c62603  lw x12,-1956(x12)                 
+4200364  0x00158693  addi x13,x11,1               1973 	addi a3, a1, 1
+4200368  0xb3cff0ef  jal x1,-3268                 1974 	jal draw_vertical_line
+4200372  0x00400513  addi x10,x0,4                1976 	li a0, 4
+4200376  0x02a50513  addi x10,x10,42              1977 	addi a0, a0, 42
+4200380  0x01800593  addi x11,x0,24               1978 	li a1, 24
+4200384  0x0fc0f617  auipc x12,64527              1979 	lw a2, color_white
+4200388  0x84062603  lw x12,-1984(x12)                 
+4200392  0x00158693  addi x13,x11,1               1980 	addi a3, a1, 1
+4200396  0xb20ff0ef  jal x1,-3296                 1981 	jal draw_vertical_line
+4200400  0x00400513  addi x10,x0,4                1984 	li a0, 4
+4200404  0x02c50513  addi x10,x10,44              1985 	addi a0, a0, 44
+4200408  0x01800593  addi x11,x0,24               1986 	li a1, 24
+4200412  0x0fc0f617  auipc x12,64527              1987 	lw a2, color_white
+4200416  0x82462603  lw x12,-2012(x12)                 
+4200420  0x00458693  addi x13,x11,4               1988 	addi a3, a1, 4
+4200424  0xb04ff0ef  jal x1,-3324                 1989 	jal draw_vertical_line
+4200428  0x00400513  addi x10,x0,4                1991 	li a0, 4
+4200432  0x02d50513  addi x10,x10,45              1992 	addi a0, a0, 45
+4200436  0x01800593  addi x11,x0,24               1993 	li a1, 24
+4200440  0x0fc0f617  auipc x12,64527              1994 	lw a2, color_white
+4200444  0x80862603  lw x12,-2040(x12)                 
+4200448  0xa84ff0ef  jal x1,-3452                 1995 	jal draw_point
+4200452  0x00400513  addi x10,x0,4                1997 	li a0, 4
+4200456  0x02d50513  addi x10,x10,45              1998 	addi a0, a0, 45
+4200460  0x01800593  addi x11,x0,24               1999 	li a1, 24
+4200464  0x00258593  addi x11,x11,2               2000 	addi a1, a1, 2
+4200468  0x0fc0e617  auipc x12,64526              2001 	lw a2, color_white
+4200472  0x7ec62603  lw x12,2028(x12)                  
+4200476  0xa68ff0ef  jal x1,-3480                 2002 	jal draw_point
+4200480  0x00400513  addi x10,x0,4                2004 	li a0, 4
+4200484  0x02d50513  addi x10,x10,45              2005 	addi a0, a0, 45
+4200488  0x01800593  addi x11,x0,24               2006 	li a1, 24
+4200492  0x00458593  addi x11,x11,4               2007 	addi a1, a1, 4
+4200496  0x0fc0e617  auipc x12,64526              2008 	lw a2, color_white
+4200500  0x7d062603  lw x12,2000(x12)                  
+4200504  0xa4cff0ef  jal x1,-3508                 2009 	jal draw_point		
+4200508  0x00400513  addi x10,x0,4                2013 	li a0, 4
+4200512  0x03150513  addi x10,x10,49              2014 	addi a0, a0, 49
+4200516  0x01800593  addi x11,x0,24               2015 	li a1, 24
+4200520  0x0fc0e617  auipc x12,64526              2016 	lw a2, color_white
+4200524  0x7b862603  lw x12,1976(x12)                  
+4200528  0x00458693  addi x13,x11,4               2017 	addi a3, a1, 4
+4200532  0xa98ff0ef  jal x1,-3432                 2018 	jal draw_vertical_line
+4200536  0x00400513  addi x10,x0,4                2020 	li a0, 4
+4200540  0x02f50513  addi x10,x10,47              2021 	addi a0, a0, 47
+4200544  0x01800593  addi x11,x0,24               2022 	li a1, 24
+4200548  0x0fc0e617  auipc x12,64526              2023 	lw a2, color_white
+4200552  0x79c62603  lw x12,1948(x12)                  
+4200556  0x00458693  addi x13,x11,4               2024 	addi a3, a1, 4
+4200560  0xa7cff0ef  jal x1,-3460                 2025 	jal draw_vertical_line
+4200564  0x00400513  addi x10,x0,4                2027 	li a0, 4
+4200568  0x03150513  addi x10,x10,49              2028 	addi a0, a0, 49
+4200572  0x01800593  addi x11,x0,24               2029 	li a1, 24
+4200576  0x00258593  addi x11,x11,2               2030 	addi a1, a1, 2
+4200580  0x0fc0e617  auipc x12,64526              2031 	lw a2, color_black
+4200584  0x78062603  lw x12,1920(x12)                  
+4200588  0x9f8ff0ef  jal x1,-3592                 2032 	jal draw_point
+4200592  0x00400513  addi x10,x0,4                2034 	li a0, 4
+4200596  0x03050513  addi x10,x10,48              2035 	addi a0, a0, 48
+4200600  0x01800593  addi x11,x0,24               2036 	li a1, 24
+4200604  0x0fc0e617  auipc x12,64526              2037 	lw a2, color_white
+4200608  0x76462603  lw x12,1892(x12)                  
+4200612  0x9e0ff0ef  jal x1,-3616                 2038 	jal draw_point
+4200616  0x00400513  addi x10,x0,4                2040 	li a0, 4
+4200620  0x03050513  addi x10,x10,48              2041 	addi a0, a0, 48
+4200624  0x01800593  addi x11,x0,24               2042 	li a1, 24
+4200628  0x00258593  addi x11,x11,2               2043 	addi a1, a1, 2
+4200632  0x0fc0e617  auipc x12,64526              2044 	lw a2, color_white
+4200636  0x74862603  lw x12,1864(x12)                  
+4200640  0x9c4ff0ef  jal x1,-3644                 2045 	jal draw_point
+4200644  0x00400513  addi x10,x0,4                2049 	li a0, 4
+4200648  0x03350513  addi x10,x10,51              2050 	addi a0, a0, 51
+4200652  0x01800593  addi x11,x0,24               2051 	li a1, 24
+4200656  0x00358593  addi x11,x11,3               2052 	addi a1, a1, 3
+4200660  0x0fc0e617  auipc x12,64526              2053 	lw a2, color_white
+4200664  0x72c62603  lw x12,1836(x12)                  
+4200668  0x00158693  addi x13,x11,1               2054 	addi a3, a1, 1
+4200672  0xa0cff0ef  jal x1,-3572                 2055 	jal draw_vertical_line
+4200676  0x00400513  addi x10,x0,4                2057 	li a0, 4
+4200680  0x03450513  addi x10,x10,52              2058 	addi a0, a0, 52
+4200684  0x01800593  addi x11,x0,24               2059 	li a1, 24
+4200688  0x00158593  addi x11,x11,1               2060 	addi a1, a1, 1
+4200692  0x0fc0e617  auipc x12,64526              2061 	lw a2, color_white
+4200696  0x70c62603  lw x12,1804(x12)                  
+4200700  0x00158693  addi x13,x11,1               2062 	addi a3, a1, 1
+4200704  0x9ecff0ef  jal x1,-3604                 2063 	jal draw_vertical_line
+4200708  0x00400513  addi x10,x0,4                2065 	li a0, 4
+4200712  0x03650513  addi x10,x10,54              2066 	addi a0, a0, 54
+4200716  0x01800593  addi x11,x0,24               2067 	li a1, 24
+4200720  0x00158593  addi x11,x11,1               2068 	addi a1, a1, 1
+4200724  0x0fc0e617  auipc x12,64526              2069 	lw a2, color_white
+4200728  0x6ec62603  lw x12,1772(x12)                  
+4200732  0x00158693  addi x13,x11,1               2070 	addi a3, a1, 1
+4200736  0x9ccff0ef  jal x1,-3636                 2071 	jal draw_vertical_line
+4200740  0x00400513  addi x10,x0,4                2073 	li a0, 4
+4200744  0x03750513  addi x10,x10,55              2074 	addi a0, a0, 55
+4200748  0x01800593  addi x11,x0,24               2075 	li a1, 24
+4200752  0x00358593  addi x11,x11,3               2076 	addi a1, a1, 3
+4200756  0x0fc0e617  auipc x12,64526              2077 	lw a2, color_white
+4200760  0x6cc62603  lw x12,1740(x12)                  
+4200764  0x00158693  addi x13,x11,1               2078 	addi a3, a1, 1
+4200768  0x9acff0ef  jal x1,-3668                 2079 	jal draw_vertical_line
+4200772  0x00400513  addi x10,x0,4                2081 	li a0, 4
+4200776  0x03550513  addi x10,x10,53              2082 	addi a0, a0, 53
+4200780  0x01800593  addi x11,x0,24               2083 	li a1, 24
+4200784  0x0fc0e617  auipc x12,64526              2084 	lw a2, color_white
+4200788  0x6b062603  lw x12,1712(x12)                  
+4200792  0x92cff0ef  jal x1,-3796                 2085 	jal draw_point
+4200796  0x00400513  addi x10,x0,4                2087 	li a0, 4
+4200800  0x03450513  addi x10,x10,52              2088 	addi a0, a0, 52
+4200804  0x01800593  addi x11,x0,24               2089 	li a1, 24
+4200808  0x00358593  addi x11,x11,3               2090 	addi a1, a1, 3
+4200812  0x0fc0e617  auipc x12,64526              2091 	lw a2, color_white
+4200816  0x69462603  lw x12,1684(x12)                  
+4200820  0x00250693  addi x13,x10,2               2092 	addi a3, a0, 2
+4200824  0x92cff0ef  jal x1,-3796                 2093 	jal draw_horizontal_line
+4200828  0x00012083  lw x1,0(x2)                  2096 	lw ra, 0(sp)
+4200832  0x00410113  addi x2,x2,4                 2097 	addi sp, sp, 4
+4200836  0x00008067  jalr x0,x1,0                 2099 	jr ra 
+4200840  0xffff02b7  lui x5,-16                   2108 	sw zero, 0xFFFF0004, t0
+4200844  0x0002a223  sw x0,4(x5)                       
+4200848  0x00008067  jalr x0,x1,0                 2109 	jr ra
+4200852  0xffff02b7  lui x5,-16                   2117 	sw zero, 0xFFFF0000, t0
+4200856  0x0002a023  sw x0,0(x5)                       
+4200860  0x00008067  jalr x0,x1,0                 2118 	jr ra
+4200864  0x0000006f  jal x0,0                     2123 j end
