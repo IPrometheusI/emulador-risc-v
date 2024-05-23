@@ -21,17 +21,11 @@
 #define data_init_dir 268500992
 
 #define OPCODE_FUNC3_LENGTH 11  // 7 bits de opcode + 3 bits de func3 + 1 para el carácter nulo
-int R = 0;
-int I = 0;
-int S = 0;
-int SB = 0;
-int U = 0;
-int UJ = 0;
 
 
-int activate_jal = 0;
-int activate_lui = 0;
-int activate_auipc = 0;
+int sp_list[100] = {0};  // Inicializa todos los elementos a 0
+int sp_list_offset = 0;
+
 
 int PC = 4194304;
 //int PC = 0;
@@ -710,36 +704,51 @@ int auipc(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario
 
 //#################################################FIN DE INSTRUCCIONES QUEMADAS##############################################################################################
 
-void addi(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table, char *rs1, char *rd, int imm_value){
 
 
-
-    // Buscar los registros en la tabla hash
+void addi(char lineas[MAX_LINES][LINE_LENGTH], int numero_linea, Diccionario_registros *table, char *rs1, char *rd, int imm_value) {
     Estructura_register *data_rs1 = find_register(table, rs1);
     Estructura_register *data_rd = find_register(table, rd);
 
     if (data_rs1 && data_rd) {
         // Realizar la operación addi
-        int result = data_rs1->value + imm_value;
+        printf("Esta es la instrucción: addi %s, %s, %d\n", data_rd->mnemonic, data_rs1->mnemonic, imm_value);
 
-        // Actualizar el valor en el registro rd
+        // Simulación específica para la manipulación del stack pointer
+        if (strcmp(data_rs1->mnemonic, "sp") == 0 && strcmp(data_rd->mnemonic, "sp") == 0) {
+
+            //caso addi sp, sp, 4 (limpia stack)
+            if (imm_value > 0) {
+                // Incrementa el offset del stack pointer
+                for (int i = 0; i <= imm_value; i++) {
+                    sp_list[sp_list_offset - i] = 0;  // Suponiendo que decrementamos desde el tope
+
+                }
+                sp_list_offset -= imm_value;
+
+            } 
+            //caso addi sp, sp, -4 (crea stack)
+            else {
+                sp_list_offset += abs(imm_value);
+                printf("El sp_list_offset es de %d\n",sp_list_offset);
+                }
+            }
+        int result = data_rs1->value + imm_value;
         data_rd->value = result;
         printf("Operación Addi: %s(%d) + %d = %s(%d)\n\n",
                data_rs1->mnemonic, data_rs1->value,
                imm_value,
                data_rd->mnemonic, data_rd->value);
         PC = PC + 4;
+    }
 
-    } else {
+
+    else {
         // Si alguno de los registros no se encuentra, informar el error
         if (!data_rs1) printf("Registro no encontrado: %s\n", rs1);
         if (!data_rd) printf("Registro no encontrado: %s\n", rd);
     }
-
-
 }
-
-
 
 
 int beq(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table, 
@@ -927,7 +936,7 @@ int bne (char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_
 //void ecall(){}
 
 void lw (char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table, char *rs1, char *rd, int imm_value,
-    DiccionarioData *table_data){
+    DiccionarioData *table_data) {
 
     int valor_memoria = 0;
 
@@ -944,41 +953,43 @@ void lw (char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_
         return;
     }
 
-
-
     int auipc_result = data_rs1->value;  // Aca esta auipc_result = PC_auipc + auipc_imm*2^(12)
 
     printf("El auipc_result corresponde a: %d\n", auipc_result); 
     printf("El valor actual de PC es: %d\n", PC);
+    printf("Los registros son: rd(%s) y rs1(%s)\n",data_rd->mnemonic,data_rs1->mnemonic);
 
     int llave_diccionario = auipc_result + imm_value; 
-
-    //int var = (PC-1) + auipc_result;
-
-    //int direccion = var + imm_value; //acceso al diccionario_data
-
-    //valor_memoria = data_rd->value  //Llave de acceso al Diccionario_registros Estructura_register
-
-
-
-    int linea = ((PC-4)-text_init)/4+4;
+    printf("La direccion del data es: %d\n",llave_diccionario);
 
     estructura_data *data_memory = find_data(table_data,llave_diccionario);
     if (data_memory == NULL) {
-            printf("LLave no encontrada: %d\n", llave_diccionario);
-            return;
+        printf("LLave no encontrada: %d\n", llave_diccionario);
+        if (llave_diccionario < 0) {
+            unsigned long canonical_decimal = (unsigned long)llave_diccionario & 0xFFFFFFFF;
+            //IMPORTANTE, ES PROBABLE QUE SE TENGA QUE CAMBIAR A unsigned int
+            printf("El valor canónico decimal del inmediato negativo es: %lu\n", canonical_decimal);
+            printf("El valor canónico decimal se guarda en: rd(%s)\n",data_rd->mnemonic);
+            data_rd->value = canonical_decimal;
         }
+        else {
+            //Aqui va la logica para cargar lw con offset en registros
+            printf("Implementar lectura en registros con offset\n");
 
-    valor_memoria = data_memory->valor;
+            }
+    }
 
-    data_rd->value = valor_memoria;
+    else{
+
+        valor_memoria = data_memory->valor;
+        data_rd->value = valor_memoria;
+
+    }
 
 
-    printf("Registro %s(%s) es actualizado con el valor %d\n", data_rd->mnemonic,rd, valor_memoria);
+    printf("Registro %s(%s) es actualizado con el valor %d\n", data_rd->mnemonic, rd, valor_memoria);
     PC = PC + 4;
-
-
-
+    return;
 }
 
 
@@ -993,6 +1004,9 @@ void sw(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
 
     Estructura_register *data_rs1 = find_register(table, rs1);
     Estructura_register *data_rs2 = find_register(table, rs2);
+
+    printf("Los registros son rs1(%s) y rs2(%s)\n", data_rs1->mnemonic,data_rs2->mnemonic);
+    printf("La instruccion es: sw %s, %d(%s)", data_rs2->mnemonic, imm_value, data_rs1->mnemonic);
 
     if (data_rs1 == NULL) {
         printf("Registro no encontrado: %s\n", rs1);
@@ -1011,15 +1025,32 @@ void sw(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
     // Buscar o crear el nodo en la tabla de datos para la dirección efectiva
     estructura_data *data_memory = find_data(table_data, effective_address);
     if (data_memory == NULL) {
+        if(imm_value < 0){
         // Si no existe, podría considerarse agregar una función para crear un nuevo nodo de datos
         printf("No existe una dirección de memoria para almacenar, creando nueva entrada.\n");
-        insert_data(table_data, effective_address, data_rs2->value, numero_linea);
+        unsigned long canonical_decimal = (unsigned long)effective_address & 0xFFFFFFFF;
+        data_rs2->value = canonical_decimal;
+        printf("El valor canónico decimal del inmediato negativo es: %lu\n", canonical_decimal);
+        printf("Se almacenara %s en el registro %d.\n",data_rs2->mnemonic ,data_rs2->value);
+
+        }
+
+        else{
+            printf("Implementar sobreescritura en registros con offset\n");
+            //rs2 lo guardo en el offset de rs1
+            data_rs2->value = sp_list[imm_value];
+
+
+            
+        }
+
+
     } else {
         // Si existe, actualizamos el valor
         data_memory->valor = data_rs2->value;
     }
 
-    printf("Almacenado el valor %d de %s en la dirección de memoria %d\n", data_rs2->value, rs2, effective_address);
+    printf("Almacenado el valor %d de %s en la dirección de memoria %d\n", data_rs2->value, data_rs2->mnemonic, effective_address);
     PC = PC + 4;
 }
 
@@ -1558,12 +1589,6 @@ int main() {
 }
 
 
-  /*  estructura_data *dataEncontrada = find_data(diccionario_data, 268500992);
-    if (dataEncontrada) {
-        printf("Contenido de la direccion 268500992: Valor: %d, Linea: %d\n", dataEncontrada->valor, dataEncontrada->linea);
-    } else {
-        printf("No se encontró un valor para la dirección 268500992.\n");
-    }*/
 
     Diccionario_registros *bank_register = createHashTable_register(32);  // Crear la tabla hash con tamaño adecuado
     fillRegisterTable(bank_register);  // Llenar la tabla hash con los datos necesarios
@@ -1576,22 +1601,6 @@ int main() {
 
 
 
-    // Usar un ciclo for para recorrer todos los identificadores posibles
-   /*for (unsigned int identificador_binario = 0b00000; identificador_binario <= 0b11111; identificador_binario++) {
-        Estructura_register *Estructura_register = find_register(bank_register, identificador_binario);
-        if (Estructura_register) {  // Verificar que el dato existe
-            char *binaryKey = toBinary(identificador_binario);
-            printf("Identificador: %s, Mnemónico: %s, Valor: %d\n", binaryKey, Estructura_register->mnemonic, Estructura_register->value);
-            free(binaryKey);
-        }
-    }
-
-*/
-
-  /*  InstructionData *data_instruction = findInstruction(banco_instrucciones, "00000110000");
-    if (data_instruction) {
-        printf("Mnemónico: %s, Tipo: %s\n", data_instruction->instrMnemonic, data_instruction->instrType);
-    }*/
 
     freeInstructionTable(banco_instrucciones);
 
