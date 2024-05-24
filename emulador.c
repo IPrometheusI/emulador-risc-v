@@ -23,8 +23,16 @@
 #define OPCODE_FUNC3_LENGTH 11  // 7 bits de opcode + 3 bits de func3 + 1 para el carácter nulo
 
 
-int sp_list[100] = {0};  // Inicializa todos los elementos a 0
-int sp_list_offset = 0;
+/*int sp_list[100] = {0};  // Inicializa todos los elementos a 0
+int sp_list_offset = 0;*/
+
+
+#define STACK_SIZE 100
+
+// Array global que simula el stack
+int sp_list[STACK_SIZE];
+// Stack pointer, inicializado para apuntar al inicio del stack (el fondo)
+int sp_counter = 0;
 
 
 int PC = 4194304;
@@ -128,8 +136,8 @@ void freeHashTable_register(Diccionario_registros *table) {
 void fillRegisterTable(Diccionario_registros *table) {
     insert_register(table, "00000", "zero", 0);
     insert_register(table, "00001", "ra", 0);
-    insert_register(table, "00010", "sp", 0);
-    insert_register(table, "00011", "gp", 0);
+    insert_register(table, "00010", "sp", 2147479548);
+    insert_register(table, "00011", "gp", 268468224);
     insert_register(table, "00100", "tp", 0);
     insert_register(table, "00101", "t0", 0);
     insert_register(table, "00110", "t1", 0);
@@ -461,38 +469,40 @@ int leerArchivo(char lineas[MAX_LINES][MAX_LINE_LENGTH]) {
 
 
 void add(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table) {
-    char rs1[6]; // Array para rs1, 5 caracteres para el registro + '\0'
-    char rs2[6]; // Array para rs2, igual que rs1
-    char rd[6];  // Array para rd, igual que rs1 y rs2
+    char rs1[6];
+    char rs2[6];
+    char rd[6];
 
-    // Extrae rs1, rs2 y rd de la línea específica basada en tus suposiciones sobre la ubicación de estos en la cadena
-    strncpy(rs2, lineas[numero_linea] + 7, 5);  // Ajusta los índices según el formato de tus líneas
-    rs2[5] = '\0'; // Asegura el carácter nulo al final
+    strncpy(rs2, lineas[numero_linea] + 7, 5);
+    rs2[5] = '\0';
 
-    strncpy(rs1, lineas[numero_linea] + 12, 5); // Ajusta los índices según el formato de tus líneas
-    rs1[5] = '\0'; // Asegura el carácter nulo al final
+    strncpy(rs1, lineas[numero_linea] + 12, 5);
+    rs1[5] = '\0';
 
-    strncpy(rd, lineas[numero_linea] + 20, 5); // Ajusta los índices según el formato de tus líneas
-    rd[5] = '\0'; // Asegura el carácter nulo al final
+    strncpy(rd, lineas[numero_linea] + 20, 5);
+    rd[5] = '\0';
 
-    // Buscar los registros en la tabla hash
     Estructura_register *data_rs1 = find_register(table, rs1);
     Estructura_register *data_rs2 = find_register(table, rs2);
     Estructura_register *data_rd = find_register(table, rd);
 
     if (data_rs1 && data_rs2 && data_rd) {
-        // Realizar la operación add
-        int result = data_rs1->value + data_rs2->value;
+        if (strcmp(data_rs1->mnemonic, "zero") == 0) {
+            data_rs1->value = 0;
+        }
+        if (strcmp(data_rs2->mnemonic, "zero") == 0) {
+            data_rs2->value = 0;
+        }
 
-        // Actualizar el valor en el registro rd
+        int result = data_rs1->value + data_rs2->value;
         data_rd->value = result;
+
         printf("Operación ADD: %s(%d) + %s(%d) = %s(%d)\n\n",
                data_rs1->mnemonic, data_rs1->value,
                data_rs2->mnemonic, data_rs2->value,
                data_rd->mnemonic, data_rd->value);
         PC = PC + 4;
     } else {
-        // Si alguno de los registros no se encuentra, informar el error
         if (!data_rs1) printf("Registro no encontrado: %s\n", rs1);
         if (!data_rs2) printf("Registro no encontrado: %s\n", rs2);
         if (!data_rd) printf("Registro no encontrado: %s\n", rd);
@@ -500,42 +510,35 @@ void add(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_
 }
 
 
-void sub(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table){
 
-    char rs1[6]; // Array para rs1, 5 caracteres para el registro + '\0'
-    char rs2[6]; // Array para rs2, igual que rs1
-    char rd[6];  // Array para rd, igual que rs1 y rs2
+void sub(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table) {
+    char rs1[6];
+    char rs2[6];
+    char rd[6];
 
-    printf("Procesando línea %d: %s\n", numero_linea+3, lineas[numero_linea]);  // Añade \n para mejor formato
+    strncpy(rs2, lineas[numero_linea] + 7, 5);
+    rs2[5] = '\0';
 
+    strncpy(rs1, lineas[numero_linea] + 12, 5);
+    rs1[5] = '\0';
 
-    // Extrae rs1, rs2 y rd de la línea específica basada en tus suposiciones sobre la ubicación de estos en la cadena
-    strncpy(rs2, lineas[numero_linea] + 7, 5);  // Ajusta los índices según el formato de tus líneas
-    rs2[5] = '\0'; // Asegura el carácter nulo al final
+    strncpy(rd, lineas[numero_linea] + 20, 5);
+    rd[5] = '\0';
 
-    strncpy(rs1, lineas[numero_linea] + 12, 5); // Ajusta los índices según el formato de tus líneas
-    rs1[5] = '\0'; // Asegura el carácter nulo al final
-
-    strncpy(rd, lineas[numero_linea] + 20, 5); // Ajusta los índices según el formato de tus líneas
-    rd[5] = '\0'; // Asegura el carácter nulo al final
-
-    // Buscar los registros en la tabla hash
     Estructura_register *data_rs1 = find_register(table, rs1);
     Estructura_register *data_rs2 = find_register(table, rs2);
-    Estructura_register *data_rd = find_register(table, rd);
+    Estructura_register *data_rd  = find_register(table, rd);
 
     if (data_rs1 && data_rs2 && data_rd) {
-        // Realizar la operación sub
-
-        printf("Valores originales: rs1[%s](%d)  y  rs1[%s](%d)\n",data_rs1->mnemonic,
-            data_rs1->value, data_rs2->mnemonic, data_rs2->value);
+        if (strcmp(data_rs1->mnemonic, "zero") == 0) {
+            data_rs1->value = 0;
+        }
+        if (strcmp(data_rs2->mnemonic, "zero") == 0) {
+            data_rs2->value = 0;
+        }
 
         int result = data_rs1->value - data_rs2->value;
-        printf("El resultado es: %d\n",result);
-
-        // Actualizar el valor en el registro rd
         data_rd->value = result;
-
 
         printf("Operación Sub: %s(%d) - %s(%d) = %s(%d)\n\n",
                data_rs1->mnemonic, data_rs1->value,
@@ -543,13 +546,12 @@ void sub(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_
                data_rd->mnemonic, data_rd->value);
         PC = PC + 4;
     } else {
-        // Si alguno de los registros no se encuentra, informar el error
         if (!data_rs1) printf("Registro no encontrado: %s\n", rs1);
         if (!data_rs2) printf("Registro no encontrado: %s\n", rs2);
-        if (!data_rd) printf("Registro no encontrado: %s\n", rd);
+        if (!data_rd)  printf("Registro no encontrado: %s\n", rd);
     }
-
 }
+
 
 int jal(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table){
 
@@ -706,9 +708,9 @@ int auipc(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario
 
 
 
-void addi(char lineas[MAX_LINES][LINE_LENGTH], int numero_linea, Diccionario_registros *table, char *rs1, char *rd, int imm_value) {
+void addi(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table, char *rs1, char *rd, int imm_value) {
     Estructura_register *data_rs1 = find_register(table, rs1);
-    Estructura_register *data_rd = find_register(table, rd);
+    Estructura_register *data_rd  = find_register(table, rd);
 
     if (data_rs1 && data_rd) {
         // Realizar la operación addi
@@ -717,28 +719,35 @@ void addi(char lineas[MAX_LINES][LINE_LENGTH], int numero_linea, Diccionario_reg
         // Simulación específica para la manipulación del stack pointer
         if (strcmp(data_rs1->mnemonic, "sp") == 0 && strcmp(data_rd->mnemonic, "sp") == 0) {
 
-            //caso addi sp, sp, 4 (limpia stack)
-            if (imm_value > 0) {
-                // Incrementa el offset del stack pointer
-                for (int i = 0; i <= imm_value; i++) {
-                    sp_list[sp_list_offset - i] = 0;  // Suponiendo que decrementamos desde el tope
-
+                if(imm_value<0){
+                    sp_counter = sp_counter + abs(imm_value)/4;
+                    printf("Imm negativo: sp_counter = %d\n", sp_counter);
                 }
-                sp_list_offset -= imm_value;
 
-            } 
-            //caso addi sp, sp, -4 (crea stack)
-            else {
-                sp_list_offset += abs(imm_value);
-                printf("El sp_list_offset es de %d\n",sp_list_offset);
+                else{
+                    sp_counter = sp_counter - abs(imm_value)/4;
+                    printf("Imm positivo: sp_counter = %d\n", sp_counter);
                 }
+
             }
+        else if(strcmp(data_rs1->mnemonic,"zero")==0){
+            int result = 0 + imm_value;
+            data_rd->value = result;
+            printf("Operación Addi: %s(%d) + %d = %s(%d)\n\n",
+            data_rs1->mnemonic, data_rs1->value,
+            imm_value,
+            data_rd->mnemonic, data_rd->value);
+
+        }
+
+        else{
         int result = data_rs1->value + imm_value;
         data_rd->value = result;
         printf("Operación Addi: %s(%d) + %d = %s(%d)\n\n",
                data_rs1->mnemonic, data_rs1->value,
                imm_value,
                data_rd->mnemonic, data_rd->value);
+        }
         PC = PC + 4;
     }
 
@@ -958,6 +967,7 @@ void lw (char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_
     printf("El auipc_result corresponde a: %d\n", auipc_result); 
     printf("El valor actual de PC es: %d\n", PC);
     printf("Los registros son: rd(%s) y rs1(%s)\n",data_rd->mnemonic,data_rs1->mnemonic);
+    printf
 
     int llave_diccionario = auipc_result + imm_value; 
     printf("La direccion del data es: %d\n",llave_diccionario);
@@ -973,21 +983,36 @@ void lw (char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_
             data_rd->value = canonical_decimal;
         }
         else {
-            //Aqui va la logica para cargar lw con offset en registros
-            printf("Implementar lectura en registros con offset\n");
+            if (strcmp(data_rs1->mnemonic, "sp") == 0) {
+                int index = sp_counter + (imm_value / 4);
 
+                data_rd->value = sp_list[index];
+
+                printf("Cargado el valor de %d en el registro %s del sp_list[%d]\n", sp_list[index], data_rd->mnemonic,index);
+                printf("Contenido actual de sp_list (stack):\n");
+                for (int i = 0; i <= 20; i++) {  // Asume que 'sp' es el índice del último elemento usado en el stack
+                    printf("sp_list[%d] = %d\n", i, sp_list[i]);
+                }
+
+
+            } else {
+                printf("Dirección de memoria no válida y rs1 no es sp\n");
             }
+        }
+
     }
+    
 
     else{
 
         valor_memoria = data_memory->valor;
         data_rd->value = valor_memoria;
+        printf("Registro %s(%s) es actualizado con el valor %d\n", data_rd->mnemonic, rd, valor_memoria);
+
 
     }
 
 
-    printf("Registro %s(%s) es actualizado con el valor %d\n", data_rd->mnemonic, rd, valor_memoria);
     PC = PC + 4;
     return;
 }
@@ -1006,7 +1031,7 @@ void sw(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
     Estructura_register *data_rs2 = find_register(table, rs2);
 
     printf("Los registros son rs1(%s) y rs2(%s)\n", data_rs1->mnemonic,data_rs2->mnemonic);
-    printf("La instruccion es: sw %s, %d(%s)", data_rs2->mnemonic, imm_value, data_rs1->mnemonic);
+    printf("La instruccion es: sw %s{%d}, %d(%s){%d}\n", data_rs2->mnemonic,data_rs2->value, imm_value, data_rs1->mnemonic, data_rs1->value);
 
     if (data_rs1 == NULL) {
         printf("Registro no encontrado: %s\n", rs1);
@@ -1026,31 +1051,40 @@ void sw(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
     estructura_data *data_memory = find_data(table_data, effective_address);
     if (data_memory == NULL) {
         if(imm_value < 0){
-        // Si no existe, podría considerarse agregar una función para crear un nuevo nodo de datos
-        printf("No existe una dirección de memoria para almacenar, creando nueva entrada.\n");
-        unsigned long canonical_decimal = (unsigned long)effective_address & 0xFFFFFFFF;
-        data_rs2->value = canonical_decimal;
-        printf("El valor canónico decimal del inmediato negativo es: %lu\n", canonical_decimal);
-        printf("Se almacenara %s en el registro %d.\n",data_rs2->mnemonic ,data_rs2->value);
+
+            printf("No existe una dirección de memoria para almacenar, creando nueva entrada.\n");
+            unsigned long canonical_decimal = (unsigned long)effective_address & 0xFFFFFFFF;
+            data_rs2->value = canonical_decimal;
+            printf("El valor canónico decimal del inmediato negativo es: %lu\n", canonical_decimal);
+            printf("Se almacenara %s en el registro %d.\n",data_rs2->mnemonic ,data_rs2->value);
 
         }
-
-        else{
-            printf("Implementar sobreescritura en registros con offset\n");
-            //rs2 lo guardo en el offset de rs1
-            data_rs2->value = sp_list[imm_value];
-
-
-            
+        else if (strcmp(data_rs1->mnemonic,"sp") == 0){
+        // Calcula el índice en sp_list usando sp y el offset inmediato
+                // Almacenar el valor en el stack en el índice calculado
+                int index = imm_value/4 + sp_counter;
+                sp_list[index] = data_rs2->value;
+                printf("Almacenado el valor %d de %s en el índice de stack %d\n", data_rs2->value, data_rs2->mnemonic, index);
+                printf("Contenido actual de sp_list (stack):\n");
+                for (int i = 0; i <= 20; i++) {  // Asume que 'sp' es el índice del último elemento usado en el stack
+                    printf("sp_list[%d] = %d\n", i, sp_list[i]);
+                }
         }
 
+        else {
+            printf("rs2(%s){%d} <- rs1(%s){%d}\n", data_rs2->mnemonic, data_rs2->value, data_rs1->mnemonic, data_rs1->value);
+            data_rs2->value = data_rs1 ->value;
+        }
+    } 
 
-    } else {
+
+    else {
         // Si existe, actualizamos el valor
         data_memory->valor = data_rs2->value;
+        printf("Almacenado el valor %d de %s en la dirección de memoria %d\n", data_rs2->value, data_rs2->mnemonic, effective_address);
+
     }
 
-    printf("Almacenado el valor %d de %s en la dirección de memoria %d\n", data_rs2->value, data_rs2->mnemonic, effective_address);
     PC = PC + 4;
 }
 
@@ -1077,8 +1111,8 @@ void sll(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_
 
     int result = rs1_value << rs2_value;
 
-    int data_rd_2 = result;
-    printf("El shift resultante sera de: %d\n", result);
+    data_rd->value = result;
+    printf("El shift resultante sera de: rd(%s){%d}\n",data_rd->mnemonic, result);
 
     PC = PC + 4;
 
@@ -1150,7 +1184,7 @@ void jalr(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario
 
         data_rd -> value = PC + 4; 
 
-        printf("La operación jalr tiene R[%s] = PC(%d) + 4; PC = R[rs1(%s)](%d) + imm(%d)", data_rd->mnemonic,PC,data_rs1->mnemonic,data_rs1->value,imm_value);
+        printf("La operación jalr tiene R[%s] = PC(%d) + 4; PC = R[rs1(%s)](%d) + imm(%d)\n", data_rd->mnemonic,PC,data_rs1->mnemonic,data_rs1->value,imm_value);
 
     } else {
         // Si alguno de los registros no se encuentra, informar el error
@@ -1244,7 +1278,7 @@ void instruction_i(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Di
 
         }
         
-        printf("Inmediato convertido a decimal: %ld\n", immediate);
+        //printf("Inmediato convertido a decimal: %ld\n", immediate);
         
 }
 
@@ -1295,7 +1329,7 @@ void instruction_s(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Di
 
 
 
-    printf("Inmediato convertido a decimal: %ld\n", immediate);
+    //printf("Inmediato convertido a decimal: %ld\n", immediate);
       
         
 }
@@ -1316,12 +1350,20 @@ void instruction_sb(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, D
         strncpy(rs1, lineas[numero_linea] + 12, 5);  // Asume que los bits de rs1 empiezan en la posición 
         rs1[5] = '\0';
  
+
         strncpy(imm, lineas[numero_linea] + 0, 7);  // Copia los primeros 7 caracteres
         imm[7] = '\0';  // Asegúrate de terminar la cadena
         strncpy(imm + 7, lineas[numero_linea] + 20, 5);  // Copia 5 caracteres desde el índice 21
         imm[12] = '\0';  // Finaliza la cadena correctamente
 
-        
+
+        /*imm[0] = lineas[numero_linea][0];  
+        imm[1] = lineas[numero_linea][24];  
+        strncpy(imm + 2, lineas[numero_linea] + 1, 6);  
+        imm[8] = '\0';
+        strncpy(imm , lineas[numero_linea] + 20, 4);  
+        imm[12] = '\0';*/
+          
         printf( "imm: %s\n",imm);
         
 
@@ -1330,6 +1372,7 @@ void instruction_sb(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, D
         // Extensión de signo para un número binario de 12 bits
         if (imm[0] == '1') {
             immediate |= -1L << 12;  // Ajuste para extensión de signo negativo
+            immediate-=1;
         }
 
         printf("Inmediato convertido a decimal: %ld\n", immediate);
@@ -1441,10 +1484,6 @@ void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH], InstructionDiccionario *
         //sleep(1);
    
         //PC = PC + (i*4);
-
-
-        
-
 
         printf("Numero de linea:%d\n",i+3);
         //printf("Procesando línea %d: %s", i+1, lineas[i]);
