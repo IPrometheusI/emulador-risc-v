@@ -967,7 +967,7 @@ void lw (char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_
     printf("El auipc_result corresponde a: %d\n", auipc_result); 
     printf("El valor actual de PC es: %d\n", PC);
     printf("Los registros son: rd(%s) y rs1(%s)\n",data_rd->mnemonic,data_rs1->mnemonic);
-    printf
+
 
     int llave_diccionario = auipc_result + imm_value; 
     printf("La direccion del data es: %d\n",llave_diccionario);
@@ -1064,6 +1064,7 @@ void sw(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
                 // Almacenar el valor en el stack en el índice calculado
                 int index = imm_value/4 + sp_counter;
                 sp_list[index] = data_rs2->value;
+                printf("sp_list[%d]=%d\n", index, sp_list[index]);
                 printf("Almacenado el valor %d de %s en el índice de stack %d\n", data_rs2->value, data_rs2->mnemonic, index);
                 printf("Contenido actual de sp_list (stack):\n");
                 for (int i = 0; i <= 20; i++) {  // Asume que 'sp' es el índice del último elemento usado en el stack
@@ -1549,6 +1550,14 @@ void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH], InstructionDiccionario *
                 char *instruccion = data_instruction->instrMnemonic;
                 char *tipo_instruccion = data_instruction->instrType;
 
+               if (strcmp(instruccion, "ecall") == 0) {
+                    instruction_r(lineas, i, registerTable, instruccion);
+                    PC = PC+4;
+                    i = (PC-text_init)/4-1;
+
+
+
+                }
                 if (strcmp(tipo_instruccion, "R") == 0) {
                     instruction_r(lineas, i, registerTable, instruccion);
                     i = (PC-text_init)/4-1;
