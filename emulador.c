@@ -17,11 +17,6 @@
 #define WIDTH_MATRIX 64
 #define HEIGHT_MATRIX 32
 //fin sdl
-<<<<<<< HEAD
-
-
-=======
->>>>>>> a5119e1 (Ya pinta el title basado en gp)
 
 
 #define SCREEN_WIDTH 64 //window height
@@ -520,21 +515,12 @@ void add(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_
                data_rd->mnemonic, data_rd->value);
         PC = PC + 4;
         
-<<<<<<< HEAD
-                	if(strcmp(data_rs2->mnemonic,"gp") == 0 ){
-        		
-        		printf("%d",data_rs2->value);
-        	
-        	
-        	}
-=======
                     if(strcmp(data_rs2->mnemonic,"gp") == 0 ){
                 
                 printf("%d",data_rs2->value);
             
             
             }
->>>>>>> a5119e1 (Ya pinta el title basado en gp)
         
         
     } else {
@@ -1538,7 +1524,7 @@ void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH], InstructionDiccionario *
 
         handleSDLEvents(&quit);
 
-        if(PC == 4197000){
+        if(PC == 4197004){
             //sleep(1);
             x = data_a0->value;
             y = data_a1->value;            
@@ -1669,27 +1655,6 @@ int initSDL(SDL_Window **window, SDL_Renderer **renderer) {
         printf("SDL could not initialize! SDL_Error: %s\n", SDL_GetError());
         return 1;
     }
-<<<<<<< HEAD
-=======
-
-    *window = SDL_CreateWindow("Grid Example", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, GRID_WIDTH * CELL_SIZE, GRID_HEIGHT * CELL_SIZE, 0);
-    if (*window == NULL) {
-        printf("Window could not be created! SDL_Error: %s\n", SDL_GetError());
-        SDL_Quit();
-        return 1;
-    }
-
-    *renderer = SDL_CreateRenderer(*window, -1, SDL_RENDERER_ACCELERATED);
-    if (*renderer == NULL) {
-        printf("Renderer could not be created! SDL Error: %s\n", SDL_GetError());
-        SDL_DestroyWindow(*window);
-        SDL_Quit();
-        return 1;
-    }
-
-    return 0;
-}
->>>>>>> a5119e1 (Ya pinta el title basado en gp)
 
     *window = SDL_CreateWindow("Grid Example", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, GRID_WIDTH * CELL_SIZE, GRID_HEIGHT * CELL_SIZE, 0);
     if (*window == NULL) {
@@ -1709,29 +1674,6 @@ int initSDL(SDL_Window **window, SDL_Renderer **renderer) {
     return 0;
 }
 
-
-// Función para dibujar la cuadrícula
-void drawGrid(SDL_Renderer *renderer) {
-    SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255); // Color blanco
-
-    // Dibujar líneas verticales y horizontales
-    for (int i = 0; i <= GRID_WIDTH; i++) {
-        SDL_RenderDrawLine(renderer, i * CELL_SIZE, 0, i * CELL_SIZE, GRID_HEIGHT * CELL_SIZE);
-        SDL_RenderDrawLine(renderer, 0, i * CELL_SIZE, GRID_WIDTH * CELL_SIZE, i * CELL_SIZE);
-    }
-}
-
-
-//Función para pintar un pixel específico
-void paintPixel(SDL_Renderer *renderer, int x, int y) {
-    SDL_Rect pixelRect = {x * CELL_SIZE, y * CELL_SIZE, CELL_SIZE, CELL_SIZE};
-    SDL_SetRenderDrawColor(renderer, 255, 255, 0, 255);  // Color amarillo
-    SDL_RenderFillRect(renderer, &pixelRect);
-}
-
-
-/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-//aqui termino los
 
 // Función para dibujar la cuadrícula
 void drawGrid(SDL_Renderer *renderer) {
@@ -1832,60 +1774,6 @@ int main() {
 }
 
 
-<<<<<<< HEAD
-/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-   //// inicia las llamadas en sdl
-    SDL_Window *window = NULL;
-    SDL_Renderer *renderer = NULL;
-
-    if (initSDL(&window, &renderer) != 0) {
-        return 1;
-    }
-    
-    
-     // Bucle principal
-     int quit = 0;
-     SDL_Event e;
-     while (!quit) {
-         while (SDL_PollEvent(&e) != 0) {
-             if (e.type == SDL_QUIT) {
-                quit = 1;
-            }
-        }
-        
-        
-        SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255); // Fondo negro
-        SDL_RenderClear(renderer);
-               
-
-	for(int x = 0; x <= 63; x++){
-		for(int y = 0; y <= 31; y++ ){
-        drawGrid(renderer);
-        paintPixel(renderer, 40, 1);  // Pintar el pixel en la posición (x,y)
-        
-       /* int value = 256 * y + 4 * x;
-        printf("Para x = %d y y = %d, el valor es: %d\n", x, y, value);*/
-        
-        
-        	}
-        }
-
-        SDL_RenderPresent(renderer);
-    }
-    
-    //termina las llamadas de sdl
-
-
-/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-
-
-
-
-
-=======
->>>>>>> a5119e1 (Ya pinta el title basado en gp)
     Diccionario_registros *bank_register = createHashTable_register(32);  // Crear la tabla hash con tamaño adecuado
     fillRegisterTable(bank_register);  // Llenar la tabla hash con los datos necesarios
 
