@@ -6,6 +6,7 @@
 #include <string.h>
 #include <limits.h>
 #include <unistd.h>
+#include <stdbool.h>
 
 
 //codigo sdl 
@@ -16,11 +17,15 @@
 #define WIDTH_MATRIX 64
 #define HEIGHT_MATRIX 32
 //fin sdl
+<<<<<<< HEAD
 
 
+=======
+>>>>>>> a5119e1 (Ya pinta el title basado en gp)
 
-#define SCREEN_WIDTH 64	//window height
-#define SCREEN_HEIGHT 32	//window width
+
+#define SCREEN_WIDTH 64 //window height
+#define SCREEN_HEIGHT 32    //window width
 
 #define MAX_LINE_LENGTH 100
 #define MAX_LINES 10000
@@ -46,11 +51,13 @@ int sp_counter = 0;
 
 
 int PC = 4194304;
-//int PC = 0;
 int linea = 0;
 
 int create_data = 0;
 
+SDL_Window *window = NULL;
+SDL_Renderer *renderer = NULL;
+bool quit = false;
 
 
 
@@ -513,12 +520,21 @@ void add(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_
                data_rd->mnemonic, data_rd->value);
         PC = PC + 4;
         
+<<<<<<< HEAD
                 	if(strcmp(data_rs2->mnemonic,"gp") == 0 ){
         		
         		printf("%d",data_rs2->value);
         	
         	
         	}
+=======
+                    if(strcmp(data_rs2->mnemonic,"gp") == 0 ){
+                
+                printf("%d",data_rs2->value);
+            
+            
+            }
+>>>>>>> a5119e1 (Ya pinta el title basado en gp)
         
         
     } else {
@@ -878,11 +894,6 @@ int bge (char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_
         return -1; // Retorno un valor de error cuando no se encuentran los registros
     }
 }
-
-
-
-
-
 
 
 int blt(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table, 
@@ -1449,10 +1460,6 @@ void instruction_sb(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, D
 void instruction_u(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea ){
     char imm[21];
     char rd[6];
-
-
-
-
     
         printf("Procesando línea %d: %s", numero_linea, lineas[numero_linea]);
               
@@ -1512,13 +1519,36 @@ void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH], InstructionDiccionario *
     char func3[4];  // Array para func3
     char funct7[8]; // Array para funct7, 7 caracteres + nulo
     char opcode_func3[OPCODE_FUNC3_LENGTH];  // Array para almacenar la concatenación de opcode y func3
+    int x;
+    int y;
+    int color;
 
     // Procesar las primeras 100 líneas
     //1641
+
+        Estructura_register *data_a0 = find_register(registerTable, "01010");
+        Estructura_register *data_a1 = find_register(registerTable, "01011");
+        Estructura_register *data_a2 = find_register(registerTable, "01100");
+
     for (int i = 0; i < 5000; i++) {
         printf("\n\n#########################################################################################\n");
 
         printf("PC actual de validator es: %d\n", PC);
+
+
+        handleSDLEvents(&quit);
+
+        if(PC == 4197000){
+            //sleep(1);
+            x = data_a0->value;
+            y = data_a1->value;            
+            color = data_a2->value;
+
+            updateGraphics(renderer, x, y, color);  // Ejemplo: Pintar en (10, 10)
+
+        }
+
+
         //sleep(1);
    
         //PC = PC + (i*4);
@@ -1547,17 +1577,12 @@ void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH], InstructionDiccionario *
 
         // Comienza la validación del opcode
         if (strcmp(opcode, "0010111") == 0) {
-            //printf("La operación es: auipc\n\n");
             auipc(lineas,i,registerTable);
-            //PC = PC/2 + 1434;
             i = (PC-text_init)/4-1;
 
         } else if (strcmp(opcode, "0110111") == 0) {
-            //printf("La operación es: lui\n\n");
             lui(lineas,i,registerTable);
             i = (PC-text_init)/4-1;
-
-
 
         } else if (strcmp(opcode, "1101111") == 0) {
             printf("La operación es: jal\n");
@@ -1567,11 +1592,9 @@ void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH], InstructionDiccionario *
         } else if (strcmp(opcode, "0110011") == 0 && strcmp(func3, "100") != 0 &&  strcmp(func3, "001") != 0) {
             // Distinguir entre 'add' y 'sub' basado en funct7
             if (strcmp(funct7, "0000000") == 0) {
-                //printf("La operación es: add\n\n");
                 add(lineas, i, registerTable); // Aquí 0 es el número de línea
 
             } else if (strcmp(funct7, "0100000") == 0) {
-                //printf("La operación es: sub\n\n");
                 sub(lineas, i, registerTable); // Aquí 0 es el número de línea
 
             } else {
@@ -1646,6 +1669,27 @@ int initSDL(SDL_Window **window, SDL_Renderer **renderer) {
         printf("SDL could not initialize! SDL_Error: %s\n", SDL_GetError());
         return 1;
     }
+<<<<<<< HEAD
+=======
+
+    *window = SDL_CreateWindow("Grid Example", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, GRID_WIDTH * CELL_SIZE, GRID_HEIGHT * CELL_SIZE, 0);
+    if (*window == NULL) {
+        printf("Window could not be created! SDL_Error: %s\n", SDL_GetError());
+        SDL_Quit();
+        return 1;
+    }
+
+    *renderer = SDL_CreateRenderer(*window, -1, SDL_RENDERER_ACCELERATED);
+    if (*renderer == NULL) {
+        printf("Renderer could not be created! SDL Error: %s\n", SDL_GetError());
+        SDL_DestroyWindow(*window);
+        SDL_Quit();
+        return 1;
+    }
+
+    return 0;
+}
+>>>>>>> a5119e1 (Ya pinta el title basado en gp)
 
     *window = SDL_CreateWindow("Grid Example", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, GRID_WIDTH * CELL_SIZE, GRID_HEIGHT * CELL_SIZE, 0);
     if (*window == NULL) {
@@ -1689,11 +1733,77 @@ void paintPixel(SDL_Renderer *renderer, int x, int y) {
 /////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //aqui termino los
 
+// Función para dibujar la cuadrícula
+void drawGrid(SDL_Renderer *renderer) {
+    SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255); // Color blanco
+
+    // Dibujar líneas verticales y horizontales
+    for (int i = 0; i <= GRID_WIDTH; i++) {
+        SDL_RenderDrawLine(renderer, i * CELL_SIZE, 0, i * CELL_SIZE, GRID_HEIGHT * CELL_SIZE);
+        SDL_RenderDrawLine(renderer, 0, i * CELL_SIZE, GRID_WIDTH * CELL_SIZE, i * CELL_SIZE);
+    }
+}
 
 
+//Función para pintar un pixel específico
+
+// Función para pintar un pixel específico con un color dado
+void paintPixel(SDL_Renderer *renderer, int x, int y, int colorDecimal) {
+    SDL_Rect pixelRect = {x * CELL_SIZE, y * CELL_SIZE, CELL_SIZE, CELL_SIZE};
+
+    // Extracción de los componentes RGB del color decimal
+    int red = (colorDecimal >> 16) & 0xFF;  // Desplaza 16 bits y máscara con 0xFF
+    int green = (colorDecimal >> 8) & 0xFF;  // Desplaza 8 bits y máscara con 0xFF
+    int blue = colorDecimal & 0xFF;  // Máscara con 0xFF para obtener el componente azul
+
+    // Configurar el color de dibujo en SDL
+    SDL_SetRenderDrawColor(renderer, red, green, blue, 255);  // El último valor (255) es para la opacidad
+
+    // Dibujar el rectángulo (pixel) en el renderizador
+    SDL_RenderFillRect(renderer, &pixelRect);
+}
+
+
+void updateGraphics(SDL_Renderer *renderer, int x, int y, int color) {
+    // Limpiar el renderizador
+    SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255); // Fondo negro
+    //SDL_RenderClear(renderer);
+
+    // Dibujar en el renderizador
+    //drawGrid(renderer);
+    paintPixel(renderer, x, y, color); // Pintar el pixel en la posición (x, y) dinámica
+
+    // Presentar los cambios
+    SDL_RenderPresent(renderer);
+}
+
+
+/////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void handleSDLEvents(bool *quit) {
+    SDL_Event e;
+    while (SDL_PollEvent(&e)) {
+        if (e.type == SDL_QUIT) {
+            *quit = true;
+        } else if (e.type == SDL_KEYDOWN) {
+            if (e.key.keysym.sym == SDLK_ESCAPE) { // Revisa si la tecla presionada es ESC
+                *quit = true;
+                SDL_DestroyRenderer(renderer);
+                SDL_DestroyWindow(window);
+                SDL_Quit();
+            }
+        }
+    }
+}
 
 
 int main() {
+
+     if (initSDL(&window, &renderer) != 0) {
+        return 1;
+    }
+
     char lineas[MAX_LINES][MAX_LINE_LENGTH];
     int num_lineas = 0;
     num_lineas = leerArchivo(lineas);
@@ -1722,6 +1832,7 @@ int main() {
 }
 
 
+<<<<<<< HEAD
 /////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
    //// inicia las llamadas en sdl
     SDL_Window *window = NULL;
@@ -1773,6 +1884,8 @@ int main() {
 
 
 
+=======
+>>>>>>> a5119e1 (Ya pinta el title basado en gp)
     Diccionario_registros *bank_register = createHashTable_register(32);  // Crear la tabla hash con tamaño adecuado
     fillRegisterTable(bank_register);  // Llenar la tabla hash con los datos necesarios
 
@@ -1781,8 +1894,6 @@ int main() {
     fillInstructionTable(banco_instrucciones);
 
     validator(lineas, banco_instrucciones, bank_register, diccionario_data);
-
-
 
 
     freeInstructionTable(banco_instrucciones);
