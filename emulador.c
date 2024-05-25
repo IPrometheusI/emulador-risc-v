@@ -559,8 +559,7 @@ int jal(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
     char imm[21];  // Array para el valor inmediato, 20 bits + 1 para el carácter nulo
 
     
-    printf("Procesando línea %d: %s\n", numero_linea+3, lineas[numero_linea]);  // Añade \n para mejor formato
-
+    //printf("Procesando línea %d: %s\n", numero_linea+3, lineas[numero_linea]);  // Añade \n para mejor formato
 
     strncpy(rd, lineas[numero_linea] + 20, 5); // Extrae rd
     rd[5] = '\0';  // Asegura el carácter nulo al final
@@ -572,7 +571,7 @@ int jal(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
     strncpy(imm + 10, lineas[numero_linea] + 1, 10);  // Bits del 1 al 10
     imm[20] = '\0';  // Asegura el carácter nulo al final
 
-    printf("Inmediato binario: %s\n", imm);
+    //printf("Inmediato binario: %s\n", imm);
 
     // Convertir el inmediato binario a un número
     long immediate = strtol(imm, NULL, 2);
@@ -589,6 +588,9 @@ int jal(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
 
     // Buscar los registros en la tabla hash
     Estructura_register *data_rd = find_register(table, rd);
+
+    printf("jal rd[%s], %ld\n",data_rd->mnemonic, immediate);
+
 
     if (data_rd) {
         // Realizar la operación JAL
@@ -634,15 +636,18 @@ int lui(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
         immediate |= (-1L << 20);
     }*/
 
+    // Buscar registro en la tabla
+    Estructura_register *data_rd = find_register(table, rd);
     printf("El inmediato del LUI es: %ld\n", immediate);
+
 
     // Simulación de la carga del inmediato en los bits altos del registro
     immediate <<= 12; // Desplaza el inmediato 12 bits hacia la izquierda
 
     printf("Carga Superior Inmediata (LUI): Valor inmediato después del desplazamiento = %ld\n", immediate);
+    printf("lui %s, %ld\n", data_rd->mnemonic, immediate);
 
-    // Buscar registro en la tabla
-    Estructura_register *data_rd = find_register(table, rd);
+
     if (data_rd) {
         // Actualizar el valor en el registro rd
         data_rd->value = immediate;
@@ -685,8 +690,12 @@ int auipc(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario
 
     printf("(AUIPC): Valor inmediato después del desplazamiento = %ld\n", immediate);
 
+
     // Buscar registro en la tabla
     Estructura_register *data_rd = find_register(table, rd);
+
+    printf("auipc %s, %ld\n", data_rd->mnemonic, immediate);
+
     if (data_rd) {
         // Actualizar el valor en el registro rd
         data_rd->value = immediate + PC;
@@ -774,6 +783,8 @@ int beq(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
     int rs1_value = (strcmp(data_rs1->mnemonic, "zero") == 0) ? 0 : data_rs1->value;
     int rs2_value = (strcmp(data_rs2->mnemonic, "zero") == 0) ? 0 : data_rs2->value;
 
+    printf("La instruccion es: beq %s,%s,%d\n", data_rs1->mnemonic,data_rs2->mnemonic,imm_value);
+
     if (data_rs1 && data_rs2) {
 
        // int rs1_value = data_rs1->value;
@@ -818,6 +829,9 @@ int bge (char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_
 
     int rs1_value = (strcmp(data_rs1->mnemonic, "zero") == 0) ? 0 : data_rs1->value;
     int rs2_value = (strcmp(data_rs2->mnemonic, "zero") == 0) ? 0 : data_rs2->value;
+
+    printf("La instruccion es: bge %s,%s,%d\n", data_rs1->mnemonic,data_rs2->mnemonic,imm_value);
+
 
     if (data_rs1 && data_rs2) {
        // int rs1_value = data_rs1->value;
@@ -866,6 +880,8 @@ int blt(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
     int rs1_value = (strcmp(data_rs1->mnemonic, "zero") == 0) ? 0 : data_rs1->value;
     int rs2_value = (strcmp(data_rs2->mnemonic, "zero") == 0) ? 0 : data_rs2->value;
 
+    printf("La instruccion es: blt %s,%s,%d\n", data_rs1->mnemonic,data_rs2->mnemonic,imm_value);
+
     if (data_rs1 && data_rs2) {
         //int rs1_value = data_rs1->value;
         //int rs2_value = data_rs2->value;
@@ -911,6 +927,9 @@ int bne (char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_
     int rs1_value = (strcmp(data_rs1->mnemonic, "zero") == 0) ? 0 : data_rs1->value;
     int rs2_value = (strcmp(data_rs2->mnemonic, "zero") == 0) ? 0 : data_rs2->value;
 
+    printf("La instruccion es: bne %s,%s,%d\n", data_rs1->mnemonic,data_rs2->mnemonic,imm_value);
+
+
     if (data_rs1 && data_rs2) {
        // int rs1_value = data_rs1->value;
        // int rs2_value = data_rs2->value;
@@ -950,7 +969,7 @@ void lw (char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_
     int valor_memoria = 0;
 
     Estructura_register *data_rs1 = find_register(table, rs1);
-    Estructura_register *data_rd = find_register(table, rd);
+    Estructura_register *data_rd  = find_register(table, rd);
 
     if (data_rs1 == NULL) {
         printf("Registro no encontrado: %s\n", rs1);
@@ -967,6 +986,7 @@ void lw (char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_
     printf("El auipc_result corresponde a: %d\n", auipc_result); 
     printf("El valor actual de PC es: %d\n", PC);
     printf("Los registros son: rd(%s) y rs1(%s)\n",data_rd->mnemonic,data_rs1->mnemonic);
+    printf("La instruccion es: lw %s, %d(%s)\n", data_rd->mnemonic,imm_value,data_rs1->mnemonic);
 
 
     int llave_diccionario = auipc_result + imm_value; 
@@ -1024,9 +1044,6 @@ void sw(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
     int imm_value, 
     DiccionarioData *table_data) {
 
-
-
-
     Estructura_register *data_rs1 = find_register(table, rs1);
     Estructura_register *data_rs2 = find_register(table, rs2);
 
@@ -1066,7 +1083,6 @@ void sw(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
                 sp_list[index] = data_rs2->value;
                 printf("sp_list[%d]=%d\n", index, sp_list[index]);
                 printf("Almacenado el valor %d de %s en el índice de stack %d\n", data_rs2->value, data_rs2->mnemonic, index);
-                printf("Contenido actual de sp_list (stack):\n");
                 for (int i = 0; i <= 20; i++) {  // Asume que 'sp' es el índice del último elemento usado en el stack
                     printf("sp_list[%d] = %d\n", i, sp_list[i]);
                 }
@@ -1099,6 +1115,8 @@ void sll(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_
     Estructura_register *data_rs1 = find_register(table, rs1);
     Estructura_register *data_rs2 = find_register(table, rs2);
     Estructura_register *data_rd = find_register(table, rd);
+
+    printf("La instruccion es: sll %s,%s(%d),%s(%d)\n",data_rd->mnemonic,data_rs1->mnemonic,data_rs1->value,data_rs2->mnemonic,data_rs2->value);
 
     // Verificar que los registros fueron encontrados
     if (data_rs1 == NULL || data_rs2 == NULL || data_rd == NULL) {
@@ -1206,7 +1224,7 @@ void instruction_r(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Di
     
 
     //xor, sll
-    printf("Procesando línea %d: %s", numero_linea+3, lineas[numero_linea]);
+   // printf("Procesando línea %d: %s", numero_linea+3, lineas[numero_linea]);
     strncpy(rs2, lineas[numero_linea] + 7, 5);
     rs2[5] = '\0';
     strncpy(rs1, lineas[numero_linea] + 12, 5);
@@ -1214,7 +1232,7 @@ void instruction_r(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Di
     strncpy(rd, lineas[numero_linea] + 20, 5);
     rd[5] = '\0';
     
-    printf("rs2 : %s, rs1: %s, rd: %s\n", rs2, rs1, rd);
+    //printf("rs2 : %s, rs1: %s, rd: %s\n", rs2, rs1, rd);
 
     if (strcmp(nemonico, "xor") == 0){
         xor(lineas, numero_linea, registerTable, rs2, rs1, rd);
@@ -1234,7 +1252,7 @@ void instruction_i(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Di
 
     //addi, jalr, lw, xori
     
-        printf("Procesando línea %d: %s", numero_linea+3, lineas[numero_linea]);
+        //printf("Procesando línea %d: %s", numero_linea+3, lineas[numero_linea]);
         
         // Copia los últimos 7 caracteres de la línea en la variable opcode
         strncpy(imm, lineas[numero_linea] + 0, 12);
@@ -1248,7 +1266,7 @@ void instruction_i(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Di
         
         imm[12] = '\0';  // Asegura el carácter nulo al final
         
-        printf("imm : %s, rs1: %s, rd: %s\n", imm, rs1, rd);
+        //printf("imm : %s, rs1: %s, rd: %s\n", imm, rs1, rd);
         
         
         
@@ -1290,7 +1308,7 @@ void instruction_s(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Di
 
 
     
-        printf("Procesando línea %d: %s", numero_linea + 3, lineas[numero_linea]);
+        //printf("Procesando línea %d: %s", numero_linea + 3, lineas[numero_linea]);
         
         // Copia los últimos 7 caracteres de la línea en la variable opcode
         strncpy(rs2, lineas[numero_linea] + 7, 5);
@@ -1307,7 +1325,7 @@ void instruction_s(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Di
         
         
         
-        printf( "rs2 : %s, rs1: %s, imm: %s\n",rs2, rs2 , imm);
+        //printf( "rs2 : %s, rs1: %s, imm: %s\n",rs2, rs2 , imm);
         
         // Convertir el inmediato binario a un número
         long immediate = strtol(imm, NULL, 2);
@@ -1343,7 +1361,7 @@ void instruction_sb(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, D
 
         //beq, bge, blt, bne
 
-        printf("Procesando línea %d: %s\n", numero_linea+3, lineas[numero_linea]);  // Añade \n para mejor formato
+        //printf("Procesando línea %d: %s\n", numero_linea+3, lineas[numero_linea]);  // Añade \n para mejor formato
 
         strncpy(rs2, lineas[numero_linea] + 7, 5);  // Asume que los bits de rs2 empiezan en la posición 7
         rs2[5] = '\0';
@@ -1365,7 +1383,7 @@ void instruction_sb(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, D
         strncpy(imm , lineas[numero_linea] + 20, 4);  
         imm[12] = '\0';*/
           
-        printf( "imm: %s\n",imm);
+        //printf( "imm: %s\n",imm);
         
 
         long immediate = strtol(imm, NULL, 2);  // Convierte de binario a decimal
@@ -1376,7 +1394,7 @@ void instruction_sb(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, D
             immediate-=1;
         }
 
-        printf("Inmediato convertido a decimal: %ld\n", immediate);
+       // printf("Inmediato convertido a decimal: %ld\n", immediate);
 
 
         if (strcmp(nemonico, "beq") == 0){
@@ -1506,7 +1524,7 @@ void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH], InstructionDiccionario *
         strcat(opcode_func3, func3);
 
         // Muestra el opcode extraído para verificar
-        printf("Opcode extraído: %s, func3: %s, funct7: %s\n", opcode, func3, funct7);
+        //printf("Opcode extraído: %s, func3: %s, funct7: %s\n", opcode, func3, funct7);
 
         // Comienza la validación del opcode
         if (strcmp(opcode, "0010111") == 0) {
@@ -1541,7 +1559,7 @@ void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH], InstructionDiccionario *
                 printf("Operación no reconocida para opcode 0110011 con funct7: %s\n\n", funct7);
             }
         } else {
-            printf("Opcode desconocido. Buscando en tabla...\n");
+            //printf("Opcode desconocido. Buscando en tabla...\n");
             // Buscar en la tabla hash con la cadena obtenida
             InstructionData *data_instruction = findInstruction(instructionTable, opcode_func3);
             if (data_instruction) {
