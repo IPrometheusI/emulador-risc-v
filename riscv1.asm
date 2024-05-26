@@ -133,7 +133,7 @@
 .data
 	color_white:	.word 0x00ffffff
 	color_black:	.word 0x00000000
-	color_red:		.word 0x00ff0000
+	color_red:	.word 0x00ff0000
 	color_cyan: 	.word 0x0000ffff
 	color_orange:	.word 0x00ffa500
 	
