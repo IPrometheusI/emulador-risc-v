@@ -7,6 +7,8 @@
 #include <limits.h>
 #include <unistd.h>
 #include <stdbool.h>
+void handleSDLEvents(bool *quit);
+void updateGraphics(SDL_Renderer *renderer, int x, int y, int color);
 
 
 //codigo sdl 
@@ -33,8 +35,6 @@
 #define OPCODE_FUNC3_LENGTH 11  // 7 bits de opcode + 3 bits de func3 + 1 para el carácter nulo
 
 
-/*int sp_list[100] = {0};  // Inicializa todos los elementos a 0
-int sp_list_offset = 0;*/
 
 
 #define STACK_SIZE 100
@@ -54,10 +54,69 @@ SDL_Window *window = NULL;
 SDL_Renderer *renderer = NULL;
 bool quit = false;
 
-
-
-
 int numero_linea;
+
+
+
+
+
+
+int size_coord = 3000;
+// Luego, simplemente asigna el puntero, asegurándote de que no se modifique externamente:
+//En instruccion add
+int saved_pc;
+char *saved_register;
+int coord_x;
+int coord_y;
+//En instruccion sw
+int color_gp;
+
+
+
+//······························Creacion del banco de coordenadas······································
+// Definición de la estructura para mantener las coordenadas x, y.
+typedef struct {
+    int x;
+    int y;
+} Coordenada;
+
+// Función para crear y llenar el diccionario de coordenadas.
+Coordenada* crearDiccionarioCoordenadas(int size) {
+    Coordenada *diccionario = malloc(size * sizeof(Coordenada));
+    if (!diccionario) {
+        fprintf(stderr, "Error de asignación de memoria\n");
+        return NULL;
+    }
+
+    for (int i = 0; i < size; i++) {
+        diccionario[i].x = i % 64;    // x es el resto de dividir i entre 64
+        diccionario[i].y = i / 64;    // y es el cociente de dividir i entre 64
+    }
+
+    return diccionario;
+}
+
+// Función para liberar el diccionario
+void liberarDiccionarioCoordenadas(Coordenada *diccionario) {
+    free(diccionario);
+}
+
+// Función para imprimir una coordenada específica
+void imprimirCoordenada(Coordenada *diccionario, int indice) {
+    if (diccionario) {
+        printf("Indice %d -> (%d, %d)\n", indice, diccionario[indice].x, diccionario[indice].y);
+    }
+}
+
+
+// Función para imprimir todas las coordenadas
+void imprimirTodasCoordenadas(Coordenada *diccionario, int size) {
+    if (diccionario) {
+        for (int i = 0; i < size; i++) {
+            printf("Indice %d -> (%d, %d)\n", i, diccionario[i].x, diccionario[i].y);
+        }
+    }
+}
 //······························Creacion del banco de registros······································
 
 
@@ -149,7 +208,8 @@ void fillRegisterTable(Diccionario_registros *table) {
     insert_register(table, "00000", "zero", 0);
     insert_register(table, "00001", "ra", 0);
     insert_register(table, "00010", "sp", 2147479548);
-    insert_register(table, "00011", "gp", 268468224);
+//    insert_register(table, "00011", "gp", 268468224);
+    insert_register(table, "00011", "gp", 0);
     insert_register(table, "00100", "tp", 0);
     insert_register(table, "00101", "t0", 0);
     insert_register(table, "00110", "t1", 0);
@@ -480,7 +540,7 @@ int leerArchivo(char lineas[MAX_LINES][MAX_LINE_LENGTH]) {
 //###############################################       Instruccion        ####################################################################################################################
 
 
-void add(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table) {
+void add(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table, Coordenada *coordTable) {
     char rs1[6];
     char rs2[6];
     char rd[6];
@@ -510,18 +570,24 @@ void add(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_
         data_rd->value = result;
 
         printf("Operación ADD: %s(%d) + %s(%d) = %s(%d)\n\n",
-               data_rs1->mnemonic, data_rs1->value,
-               data_rs2->mnemonic, data_rs2->value,
-               data_rd->mnemonic, data_rd->value);
-        PC = PC + 4;
+           data_rs1->mnemonic, data_rs1->value,
+           data_rs2->mnemonic, data_rs2->value,
+           data_rd->mnemonic, data_rd->value);
         
-                    if(strcmp(data_rs2->mnemonic,"gp") == 0 ){
-                
-                printf("%d",data_rs2->value);
-            
-            
+                if(strcmp(data_rs2->mnemonic,"gp") == 0 ){
+               /*     for(int i=0; i < 1000000/6; i++){
+
+                    }*/
+                    saved_pc = PC;
+                    int direccion_gp = data_rs1->value;
+                    direccion_gp = direccion_gp/4;
+                    printf("Direccion gp: %d\n",direccion_gp);
+                    coord_x = coordTable[direccion_gp].x;
+                    coord_y = coordTable[direccion_gp].y;
+                    saved_register = data_rd->mnemonic;
             }
-        
+           PC = PC + 4;
+
         
     } else {
         if (!data_rs1) printf("Registro no encontrado: %s\n", rs1);
@@ -1106,7 +1172,17 @@ void sw(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
 
         else {
             printf("rs2(%s){%d} <- rs1(%s){%d}\n", data_rs2->mnemonic, data_rs2->value, data_rs1->mnemonic, data_rs1->value);
-            data_rs2->value = data_rs1 ->value;
+
+            if((saved_pc + 4)- PC == 0 && strcmp(saved_register, data_rs1->mnemonic) == 0) { 
+                color_gp = data_rs2->value;
+                updateGraphics(renderer, coord_x, coord_y, color_gp);  // Ejemplo: Pintar en (10, 10)
+
+            }
+
+            else {
+                data_rs2->value = data_rs1 ->value;
+
+            }
         }
     } 
 
@@ -1114,6 +1190,7 @@ void sw(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
     else {
         // Si existe, actualizamos el valor
         data_memory->valor = data_rs2->value;
+
         printf("Almacenado el valor %d de %s en la dirección de memoria %d\n", data_rs2->value, data_rs2->mnemonic, effective_address);
 
     }
@@ -1500,7 +1577,7 @@ void instruction_uj(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea ){
 }
 
 
-void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH], InstructionDiccionario *instructionTable, Diccionario_registros *registerTable, DiccionarioData *dataTable) {
+void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH], InstructionDiccionario *instructionTable, Diccionario_registros *registerTable, DiccionarioData *dataTable, Coordenada *coordTable) {
     char opcode[8]; // Array de 8 caracteres, 7 para el opcode y 1 para el carácter nulo
     char func3[4];  // Array para func3
     char funct7[8]; // Array para funct7, 7 caracteres + nulo
@@ -1515,6 +1592,9 @@ void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH], InstructionDiccionario *
         Estructura_register *data_a0 = find_register(registerTable, "01010");
         Estructura_register *data_a1 = find_register(registerTable, "01011");
         Estructura_register *data_a2 = find_register(registerTable, "01100");
+        Estructura_register *data_t1 = find_register(registerTable, "00110");
+
+
 
     for (int i = 0; i < 5000; i++) {
         printf("\n\n#########################################################################################\n");
@@ -1524,20 +1604,6 @@ void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH], InstructionDiccionario *
 
         handleSDLEvents(&quit);
 
-        if(PC == 4197004){
-            //sleep(1);
-            x = data_a0->value;
-            y = data_a1->value;            
-            color = data_a2->value;
-
-            updateGraphics(renderer, x, y, color);  // Ejemplo: Pintar en (10, 10)
-
-        }
-
-
-        //sleep(1);
-   
-        //PC = PC + (i*4);
 
         printf("Numero de linea:%d\n",i+3);
         //printf("Procesando línea %d: %s", i+1, lineas[i]);
@@ -1578,7 +1644,7 @@ void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH], InstructionDiccionario *
         } else if (strcmp(opcode, "0110011") == 0 && strcmp(func3, "100") != 0 &&  strcmp(func3, "001") != 0) {
             // Distinguir entre 'add' y 'sub' basado en funct7
             if (strcmp(funct7, "0000000") == 0) {
-                add(lineas, i, registerTable); // Aquí 0 es el número de línea
+                add(lineas, i, registerTable, coordTable); // Aquí 0 es el número de línea
 
             } else if (strcmp(funct7, "0100000") == 0) {
                 sub(lineas, i, registerTable); // Aquí 0 es el número de línea
@@ -1772,6 +1838,7 @@ int main() {
         create_data = 1;
     }
 }
+    Coordenada *diccionario_coordenadas = crearDiccionarioCoordenadas(size_coord);
 
 
     Diccionario_registros *bank_register = createHashTable_register(32);  // Crear la tabla hash con tamaño adecuado
@@ -1781,14 +1848,23 @@ int main() {
     InstructionDiccionario *banco_instrucciones = createInstructionTable(128);  // Un tamaño mayor para manejar todas las instrucciones
     fillInstructionTable(banco_instrucciones);
 
-    validator(lineas, banco_instrucciones, bank_register, diccionario_data);
+    validator(lineas, banco_instrucciones, bank_register, diccionario_data,diccionario_coordenadas);
+
+    // Imprimir todas las coordenadas
+    //imprimirTodasCoordenadas(diccionario_coordenadas, size_coord);
 
 
+
+    // Liberar los recursos
+    
     freeInstructionTable(banco_instrucciones);
 
-    freeHashTable_register(bank_register);  // Liberar los recursos
+    freeHashTable_register(bank_register);  
 
     freeHashTable_data(diccionario_data);
+
+    liberarDiccionarioCoordenadas(diccionario_coordenadas);
+
 
 
     //limpio los sdl
