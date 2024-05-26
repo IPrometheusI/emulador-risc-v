@@ -7,6 +7,11 @@
 #include <limits.h>
 #include <unistd.h>
 #include <stdbool.h>
+<<<<<<< HEAD
+=======
+#include <math.h>
+
+>>>>>>> c7d9fd0 (Se implementa syscall y lectura de teclas)
 
 
 
