@@ -71,6 +71,12 @@ int coord_y;
 //En instruccion sw
 int color_gp;
 
+//Deteccion de teclas
+
+char pressed_key; //variable que obtendra el int y char del ascii obtenido
+int Key_Input_Address = 4294901764; //Direccion donde se guarda el ASCII de la tecla presionada
+#define Key_Status_Address 4294901760 //Direccion del status donde se guarda el ASCII de la tecla presionada
+
 
 
 //······························Creacion del banco de coordenadas······································
@@ -1115,6 +1121,14 @@ void lw (char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_
     }
 
 
+    // Simulación de entrada de usuario
+    if (data_rd->value == Key_Input_Address) {  // Asumiendo que KEY_INPUT_ADDRESS es una dirección especial para E/S
+        printf("Ingrese un carácter: ");
+        scanf(" %c", &pressed_key);  // Note el espacio antes de %c para ignorar cualquier entrada previa del teclado
+        data_rd->value = (int)pressed_key;
+        printf("Carácter '%c' (ASCII %d) leído y almacenado en %s.\n", pressed_key, (int)pressed_key, data_rd->mnemonic);
+    }
+
     PC = PC + 4;
     return;
 }
@@ -1194,6 +1208,8 @@ void sw(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
         printf("Almacenado el valor %d de %s en la dirección de memoria %d\n", data_rs2->value, data_rs2->mnemonic, effective_address);
 
     }
+
+
 
     PC = PC + 4;
 }
