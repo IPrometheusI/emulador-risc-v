@@ -147,8 +147,6 @@ void peek(Stack *s) {
 int printElementAtIndex(Stack *s, int index) {
     if (index < 0 || index > s->top) {
         //printf("Error: Index out of bounds\n");
-        //counter = 1;
-        //sp_counter[counter] = 0;
         return -1;
     } else {
         printf("s.content[%d] = %d\n", index, s->content[index]);
@@ -208,6 +206,118 @@ void imprimirTodasCoordenadas(Coordenada *diccionario, int size) {
         }
     }
 }
+
+
+//······························Creacion del diccionario de stack······································
+
+typedef struct {
+    int direccion_sp;  // Clave entera
+    int valor_sp;      // Valor entero
+} SpKeyValuePair;
+
+// Nodo de lista enlazada para manejar colisiones en la tabla hash de direcciones
+typedef struct SpNodeRegister {
+    SpKeyValuePair pair;
+    struct SpNodeRegister *next;
+} SpNodeRegister;
+
+// Estructura de la tabla hash para direcciones
+typedef struct {
+    SpNodeRegister **buckets;
+    int size;
+} Diccionario_sp;
+
+// Función de hash para registros usando claves enteras
+unsigned int hashSP(int direccion_sp, int tableSize) {
+    unsigned long hash = 5381;
+    return (hash * 33 + direccion_sp) % tableSize;
+}
+
+// Crear una tabla hash
+Diccionario_sp *createHashTable_sp(int size) {
+    Diccionario_sp *table = (Diccionario_sp *)malloc(sizeof(Diccionario_sp));
+    table->size = size;
+    table->buckets = (SpNodeRegister **)malloc(sizeof(SpNodeRegister *) * size);
+    for (int i = 0; i < size; i++) {
+        table->buckets[i] = NULL;
+    }
+    return table;
+}
+
+// Insertar un nuevo nodo en la tabla hash
+void insert_sp(Diccionario_sp *table, int direccion_sp, int valor_sp) {
+    unsigned int index = hashSP(direccion_sp, table->size);
+    SpNodeRegister *newNode = (SpNodeRegister *)malloc(sizeof(SpNodeRegister));
+    newNode->pair.direccion_sp = direccion_sp;
+    newNode->pair.valor_sp = valor_sp;
+    newNode->next = table->buckets[index];
+    table->buckets[index] = newNode;
+}
+
+// Buscar un nodo en la tabla hash
+int find_sp(Diccionario_sp *table, int direccion_sp) {
+    unsigned int index = hashSP(direccion_sp, table->size);
+    SpNodeRegister *node = table->buckets[index];
+    while (node) {
+        if (node->pair.direccion_sp == direccion_sp) {
+            return node->pair.valor_sp;
+        }
+        node = node->next;
+    }
+    return -1;  // Indica que no se encontró la clave
+}
+
+// Liberar memoria de la tabla hash
+void freeHashTable_sp(Diccionario_sp *table) {
+    for (int i = 0; i < table->size; i++) {
+        SpNodeRegister *node = table->buckets[i];
+        while (node) {
+            SpNodeRegister *temp = node;
+            node = node->next;
+            free(temp);
+        }
+    }
+    free(table->buckets);
+    free(table);
+}
+
+
+// Función para imprimir todas las claves y sus respectivos valores en la tabla hash
+void printHashTable_sp(Diccionario_sp *table) {
+    printf("Contenido del Diccionario_sp:\n");
+    for (int i = 0; i < table->size; i++) {
+        SpNodeRegister *node = table->buckets[i];
+        if (node != NULL) {
+            printf("Bucket[%d]:\n", i);
+            while (node != NULL) {
+                printf("  Direccion_sp: %d -> Valor_sp: %d\n", node->pair.direccion_sp, node->pair.valor_sp);
+                node = node->next;
+            }
+        } else {
+            printf("Bucket[%d]: vacío\n", i);
+        }
+    }
+}
+
+
+// Función para eliminar los últimos n elementos de la tabla hash
+void deleteLastNElements_sp(Diccionario_sp *table, int n) {
+    int count = 0;  // Contador para los elementos eliminados
+    for (int i = 0; i < table->size && count < n; i++) {
+        while (table->buckets[i] != NULL && count < n) {
+            SpNodeRegister *temp = table->buckets[i];
+            table->buckets[i] = temp->next;  
+            free(temp);  
+            count++;  
+        }
+    }
+
+    if (count < n) {
+        printf("Se pidieron eliminar %d elementos, pero solo se eliminaron %d debido a que no hay suficientes elementos.\n", n, count);
+    }
+}
+
+
 //······························Creacion del banco de registros······································
 
 
@@ -899,11 +1009,11 @@ int auipc(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario
 
 
 
-void addi(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table, char *rs1, char *rd, int imm_value, Stack *s) {
+void addi(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table, char *rs1, char *rd, int imm_value, Stack *s, Diccionario_sp *stack) {
     Estructura_register *data_rs1 = find_register(table, rs1);
     Estructura_register *data_rd  = find_register(table, rd);
 
-    if (data_rs1 && data_rd) {
+     if (data_rs1 && data_rd) {
         // Realizar la operación addi
         printf("Esta es la instrucción: addi %s, %s, %d\n", data_rd->mnemonic, data_rs1->mnemonic, imm_value);
 
@@ -911,20 +1021,17 @@ void addi(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario
         if (strcmp(data_rs1->mnemonic, "sp") == 0 && strcmp(data_rd->mnemonic, "sp") == 0) {
 
                 if (imm_value<0){
-                    counter+=1;
-                    printf("El counter es: %d\n", counter);
-                    printf("El sp_counter[%d]=%d\n", counter,sp_counter[counter]);
-                    sp_counter[counter] = (abs(imm_value)-4)/4;
+                        PC = PC + 4;
+                        printHashTable_sp(stack);
+                        return;
                 }
 
                 else {
-                    counter-=1;
-                    pop(s,imm_value/4);
-                    //sp_counter[counter] = (abs(imm_value)-4)/4;
-                    for (int i = 0; i <= 20; i++) {  // Asume que 'sp' es el índice del último elemento usado en el stack
-                        printElementAtIndex(s, i);
 
-                }
+                        deleteLastNElements_sp(stack,imm_value/4);
+                        printHashTable_sp(stack);
+                        PC = PC+4;
+                        return;
 
                 }
 
@@ -958,6 +1065,7 @@ void addi(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario
         if (!data_rd) printf("Registro no encontrado: %s\n", rd);
     }
 }
+
 
 
 int beq(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table, 
@@ -1202,7 +1310,7 @@ void ecall(Diccionario_registros *table){
 
 
 void lw (char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table, char *rs1, char *rd, int imm_value,
-    DiccionarioData *table_data, Stack *s) {
+    DiccionarioData *table_data, Stack *s, Diccionario_sp *stack) {
 
     int valor_memoria = 0;
 
@@ -1258,28 +1366,14 @@ void lw (char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_
         }
         else {
             if (strcmp(data_rs1->mnemonic, "sp") == 0) {
-                printf("El GETSIZE es: %d\n\n",getSize(s));
-                printf("El sp_counter[%d]=%d\n\n",sp_counter[counter],counter);
-                /*if(getSize(s)==-1){
+                printf("//////////////CASO STACK_POINTER///////////////\n");
+                int valor = find_sp(stack,data_rs1->value+imm_value);
+                printf("El VALOR es: %d\n", valor);
+                data_rd->value = valor;
+                PC = PC + 4;
+                printHashTable_sp(stack);
+                return;
 
-                    data_rd->value = 4194584;
-                    return;
-                }*/
-                int index =(getSize(s) - sp_counter[counter]) + imm_value/4;
-                data_rd->value = s->content[index];
-                printf("El sp_counter es: %d\n",sp_counter[counter]);
-                printf("El index es: %d\n", index);
-                printf("El imm_value es: %d\n", imm_value);
-                printf("Cargado el valor de %d en el registro %s del stack[%d]\n", data_rd->value, data_rd->mnemonic,index);
-                printf("Contenido actual de sp_list (stack):\n");
-                for (int i = 0; i <= 20; i++) {  // Asume que 'sp' es el índice del último elemento usado en el stack
-                    printElementAtIndex(s, i);
-
-                }
-                printf("////////////////////////////////////////////////////////////////////////////\n");
-                for (int i = 0;i<=20;i++){
-                    printf("sp_counter[%d] = %d\n\n", i, sp_counter[i]);
-                }
             } else {
                 printf("Dirección de memoria no válida y rs1 no es sp\n");
             }
@@ -1309,7 +1403,7 @@ void sw(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
     char *rs1, 
     char *rs2, 
     int imm_value, 
-    DiccionarioData *table_data, Stack *s) {
+    DiccionarioData *table_data, Stack *s, Diccionario_sp *stack) {
 
     Estructura_register *data_rs1 = find_register(table, rs1);
     Estructura_register *data_rs2 = find_register(table, rs2);
@@ -1367,31 +1461,13 @@ void sw(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
 
         }
         else if (strcmp(data_rs1->mnemonic,"sp") == 0){
-        // Calcula el índice en sp_list usando sp y el offset inmediato
-                // Almacenar el valor en el stack en el índice calculado
-                push(s,data_rs2->value);
 
-                printf("El GETSIZE es: %d\n\n",getSize(s));
-                printf("El sp_counter[%d]=%d\n\n",sp_counter[counter],counter);
+            insert_sp(stack, data_rs1->value-imm_value,data_rs2->value);
+            PC = PC + 4;
+            printHashTable_sp(stack);
+            return;
 
-                printf("El sp_counter es:%d\n\n", sp_counter[counter]);
-                int index =(getSize(s) - sp_counter[counter]) + imm_value/4;
-                if(index<0){
-                    index = 0;
-                }
 
-                 //= data_rs2->value;
-                printf("sp.content[%d]=%d\n\n", index, s->content[index]);
-                printf("Almacenado el valor %d de %s en el índice de stack %d\n\n", data_rs2->value, data_rs2->mnemonic, index);
-                for (int i = 0; i <= 20; i++) {  // Asume que 'sp' es el índice del último elemento usado en el stack
-                    printElementAtIndex(s, i);
-
-                }
-                printf("////////////////////////////////////////////////////////////////////////////\n");
-
-                for (int i = 0;i<=20;i++){
-                    printf("\nsp_counter[%d] = %d\n\n", i, sp_counter[i]);
-                }
             }
 
         else {
@@ -1589,7 +1665,8 @@ void instruction_r(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Di
 
 }
 
-void instruction_i(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *registerTable, char *nemonico, DiccionarioData *dataTable, Stack *s){
+void instruction_i(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, 
+    Diccionario_registros *registerTable, char *nemonico, DiccionarioData *dataTable, Stack *s, Diccionario_sp *stack){
     char rs1[6];
     char imm[13];
     char rd[6];
@@ -1624,13 +1701,13 @@ void instruction_i(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Di
     }
 
         else if(strcmp(nemonico, "addi") == 0){
-            addi(lineas, numero_linea, registerTable, rs1, rd, immediate, s);
+            addi(lineas, numero_linea, registerTable, rs1, rd, immediate, s, stack);
 
         }
 
 
         else if(strcmp(nemonico, "lw") == 0){
-            lw(lineas, numero_linea, registerTable, rs1, rd, immediate, dataTable,s);
+            lw(lineas, numero_linea, registerTable, rs1, rd, immediate, dataTable,s, stack);
 
         }
 
@@ -1645,7 +1722,9 @@ void instruction_i(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Di
         
 }
 
-void instruction_s(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *registerTable, char *nemonico, DiccionarioData *dataTable, Stack *s){
+void instruction_s(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, 
+    Diccionario_registros *registerTable, 
+    char *nemonico, DiccionarioData *dataTable, Stack *s, Diccionario_sp *stack){
     char rs2[6];
     char rs1[6];
     char imm[14];
@@ -1682,7 +1761,7 @@ void instruction_s(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Di
 
 
         if (strcmp(nemonico,"sw") == 0){
-            sw(lineas, numero_linea, registerTable, rs1, rs2, immediate, dataTable, s);
+            sw(lineas, numero_linea, registerTable, rs1, rs2, immediate, dataTable, s, stack);
         }
 
 
@@ -1824,7 +1903,7 @@ void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH],
             InstructionDiccionario *instructionTable,
             Diccionario_registros *registerTable,
             DiccionarioData *dataTable, 
-            Coordenada *coordTable, bool *quit, Stack *s) {
+            Coordenada *coordTable, bool *quit, Stack *s, Diccionario_sp *stack) {
     char opcode[8]; // Array de 8 caracteres, 7 para el opcode y 1 para el carácter nulo
     char func3[4];  // Array para func3
     char funct7[8]; // Array para funct7, 7 caracteres + nulo
@@ -1978,14 +2057,14 @@ void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH],
                 }
 
                 else if (strcmp(tipo_instruccion, "I") == 0) {
-                    instruction_i(lineas, i, registerTable, instruccion, dataTable, s);
+                    instruction_i(lineas, i, registerTable, instruccion, dataTable, s, stack);
                     i = (PC-text_init)/4-1;
 
 
                 }
 
                 else if (strcmp(tipo_instruccion, "S") == 0) {
-                    instruction_s(lineas, i, registerTable, instruccion, dataTable, s);
+                    instruction_s(lineas, i, registerTable, instruccion, dataTable, s, stack);
                     i = (PC-text_init)/4-1;
 
 
@@ -2147,6 +2226,8 @@ int main() {
     Coordenada *diccionario_coordenadas = crearDiccionarioCoordenadas(size_coord);
 
 
+    Diccionario_sp *stack = createHashTable_sp(1);
+
     Diccionario_registros *bank_register = createHashTable_register(32);  // Crear la tabla hash con tamaño adecuado
     fillRegisterTable(bank_register);  // Llenar la tabla hash con los datos necesarios
 
@@ -2157,7 +2238,7 @@ int main() {
 
     bool quit = false;
     while (!quit) {
-        validator(lineas, banco_instrucciones, bank_register, diccionario_data, diccionario_coordenadas, &quit, &s);
+        validator(lineas, banco_instrucciones, bank_register, diccionario_data, diccionario_coordenadas, &quit, &s, stack);
     }
 
     // Imprimir todas las coordenadas
@@ -2165,7 +2246,10 @@ int main() {
 
 
 
+
     // Liberar los recursos
+
+    freeHashTable_sp(stack);
     
     freeInstructionTable(banco_instrucciones);
 
@@ -2185,6 +2269,5 @@ int main() {
 
     return 0;
 }
-
 
 
