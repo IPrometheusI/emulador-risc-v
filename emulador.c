@@ -10,11 +10,9 @@
 #include <math.h>
 
 
-
-
-
-
 void updateGraphics(SDL_Renderer *renderer, int x, int y, int color);
+void handleSDLEvents(bool *quit);
+
 
 
 //codigo sdl 
@@ -47,10 +45,6 @@ const int FREQUENCY = 44100;
 
 #define STACK_SIZE 100
 
-// Array global que simula el stack
-int sp_list[STACK_SIZE];
-// Stack pointer, inicializado para apuntar al inicio del stack (el fondo)
-int sp_counter = 0;
 
 
 int PC = 4194304;
@@ -81,13 +75,96 @@ int color_gp;
 
 //Deteccion de teclas
 
-char pressed_key; //variable que obtendra el int y char del ascii obtenido
+int pressed_key; //variable que obtendra el int y char del ascii obtenido
 int Key_Input_Address = 4294901764; //Direccion donde se guarda el ASCII de la tecla presionada
-#define Key_Status_Address 4294901760 //Direccion del status donde se guarda el ASCII de la tecla presionada
 
+
+//Para manejo de key stat and address
+char *saved_lui_rd;
+int saved_lui_pc;
+int KEY_STATUS_ADDRESS; 
+
+
+//Para manejo de sp
+#define MAX_SIZE 100
+// Array global que simula el stack
+int sp_list[STACK_SIZE];
+// Stack pointer, inicializado para apuntar al inicio del stack (el fondo)
+int sp_counter[STACK_SIZE];
+int counter;
+
+
+
+//······························Creacion del stack pointer (sp)······································
+
+typedef struct {
+    int content[MAX_SIZE];
+    int top;
+} Stack;
+
+// Función para inicializar la pila
+void initStack(Stack *s) {
+    s->top = -1;
+}
+
+// Función para agregar un elemento a la pila
+int push(Stack *s, int item) {
+    if (s->top == (MAX_SIZE - 1)) {
+        printf("Error: Stack overflow\n");
+        return -1; // retorna -1 en caso de overflow
+    } else {
+        s->content[++s->top] = item;
+        return 0; // éxito
+    }
+}
+
+int pop(Stack *s, int count) {
+    if (count < 0) {
+        printf("Error: Cannot pop a negative number of elements\n");
+        return -1;
+    } else if (s->top == -1) {
+        printf("Error: No elements to pop\n");
+        return -1;
+    } else if (count > s->top + 1) {
+        printf("Error: Not enough elements to pop\n");
+        return -1;
+    } else {
+        s->top -= count;
+        return 0; // éxito
+    }
+}
+
+
+void peek(Stack *s) {
+    if (s->top == -1) {
+        printf("Error: Stack is empty\n");
+    } else {
+        printf("Element at top index %d: %d\n", s->top, s->content[s->top]);
+    }
+}
+
+// Función para imprimir un elemento en un índice específico
+int printElementAtIndex(Stack *s, int index) {
+    if (index < 0 || index > s->top) {
+        //printf("Error: Index out of bounds\n");
+        //counter = 1;
+        //sp_counter[counter] = 0;
+        return -1;
+    } else {
+        printf("s.content[%d] = %d\n", index, s->content[index]);
+        return 0;
+    }
+}
+
+// Función para obtener el tamaño de la pila
+int getSize(Stack *s) {
+    return s->top;
+}
 
 
 //······························Creacion del banco de coordenadas······································
+
+
 // Definición de la estructura para mantener las coordenadas x, y.
 typedef struct {
     int x;
@@ -420,7 +497,6 @@ typedef struct {
     int size;
 } DiccionarioData;
 
-void handleSDLEvents(bool *quit, DiccionarioData *diccionario_data);
 
 // Función de hash simple basada en el valor de la clave
 // Función de hash para datos
@@ -756,6 +832,8 @@ int lui(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
         data_rd->value = immediate;
         printf("LUI: Se actualiza %s a %ld\n\n", data_rd->mnemonic, immediate);
         PC = PC + 4;
+        saved_lui_pc = PC;
+        saved_lui_rd = data_rd->mnemonic;
 
     } else {
         // Registro no encontrado
@@ -764,6 +842,7 @@ int lui(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
 
     return PC; // Retorna el PC, aunque en LUI normalmente no cambia
 }
+
 
 int auipc(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table){
 
@@ -820,7 +899,7 @@ int auipc(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario
 
 
 
-void addi(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table, char *rs1, char *rd, int imm_value) {
+void addi(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table, char *rs1, char *rd, int imm_value, Stack *s) {
     Estructura_register *data_rs1 = find_register(table, rs1);
     Estructura_register *data_rd  = find_register(table, rd);
 
@@ -831,18 +910,27 @@ void addi(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario
         // Simulación específica para la manipulación del stack pointer
         if (strcmp(data_rs1->mnemonic, "sp") == 0 && strcmp(data_rd->mnemonic, "sp") == 0) {
 
-                if(imm_value<0){
-                    sp_counter = sp_counter + abs(imm_value)/4;
-                    printf("Imm negativo: sp_counter = %d\n", sp_counter);
+                if (imm_value<0){
+                    counter+=1;
+                    printf("El counter es: %d\n", counter);
+                    printf("El sp_counter[%d]=%d\n", counter,sp_counter[counter]);
+                    sp_counter[counter] = (abs(imm_value)-4)/4;
                 }
 
-                else{
-                    sp_counter = sp_counter - abs(imm_value)/4;
-                    printf("Imm positivo: sp_counter = %d\n", sp_counter);
+                else {
+                    counter-=1;
+                    pop(s,imm_value/4);
+                    //sp_counter[counter] = (abs(imm_value)-4)/4;
+                    for (int i = 0; i <= 20; i++) {  // Asume que 'sp' es el índice del último elemento usado en el stack
+                        printElementAtIndex(s, i);
+
+                }
+
                 }
 
             }
         else if(strcmp(data_rs1->mnemonic,"zero")==0){
+            data_rs1->value = 0;
             int result = 0 + imm_value;
             data_rd->value = result;
             printf("Operación Addi: %s(%d) + %d = %s(%d)\n\n",
@@ -1009,8 +1097,6 @@ int blt(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
 
 }
 
-
-
 int bne (char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table, 
     char *rs1, 
     char *rs2, 
@@ -1086,11 +1172,11 @@ void ecall(Diccionario_registros *table){
     if(data_a7->value == 32){
 
         printf("Ecall de delay de %d ms\n", data_a0->value);
-        SDL_Delay(data_a0->value);
+        //SDL_Delay((int)data_a0->value);
 
     }
     //Syscall de MIDIOut
-    if (data_a7->value == 31) {  // Syscall para generar un tono
+    else if (data_a7->value == 31) {  // Syscall para generar un tono
         SDL_Init(SDL_INIT_AUDIO);
 
         SDL_AudioSpec spec;
@@ -1115,10 +1201,8 @@ void ecall(Diccionario_registros *table){
 }
 
 
-//void ecall(){}
-
 void lw (char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table, char *rs1, char *rd, int imm_value,
-    DiccionarioData *table_data) {
+    DiccionarioData *table_data, Stack *s) {
 
     int valor_memoria = 0;
 
@@ -1143,11 +1227,27 @@ void lw (char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_
     printf("La instruccion es: lw %s, %d(%s)\n", data_rd->mnemonic,imm_value,data_rs1->mnemonic);
 
 
+
+
     int llave_diccionario = auipc_result + imm_value; 
     printf("La direccion del data es: %d\n",llave_diccionario);
 
     estructura_data *data_memory = find_data(table_data,llave_diccionario);
-    if (data_memory == NULL) {
+
+
+    if(saved_lui_pc-PC == 0 && strcmp(data_rs1->mnemonic, saved_lui_rd) == 0 && data_rs1->value == -65536){
+        if(imm_value == 0){
+            data_rd->value = KEY_STATUS_ADDRESS;
+        }
+
+        else if(imm_value == 4){
+            data_rd->value = pressed_key;
+
+        }
+        PC = PC + 4;
+        return;
+    }
+    else if (data_memory == NULL) {
         printf("LLave no encontrada: %d\n", llave_diccionario);
         if (llave_diccionario < 0) {
             unsigned long canonical_decimal = (unsigned long)llave_diccionario & 0xFFFFFFFF;
@@ -1158,52 +1258,44 @@ void lw (char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_
         }
         else {
             if (strcmp(data_rs1->mnemonic, "sp") == 0) {
-                int index = sp_counter + (imm_value / 4);
+                printf("El GETSIZE es: %d\n\n",getSize(s));
+                printf("El sp_counter[%d]=%d\n\n",sp_counter[counter],counter);
+                /*if(getSize(s)==-1){
 
-                data_rd->value = sp_list[index];
-
-                printf("Cargado el valor de %d en el registro %s del sp_list[%d]\n", sp_list[index], data_rd->mnemonic,index);
+                    data_rd->value = 4194584;
+                    return;
+                }*/
+                int index =(getSize(s) - sp_counter[counter]) + imm_value/4;
+                data_rd->value = s->content[index];
+                printf("El sp_counter es: %d\n",sp_counter[counter]);
+                printf("El index es: %d\n", index);
+                printf("El imm_value es: %d\n", imm_value);
+                printf("Cargado el valor de %d en el registro %s del stack[%d]\n", data_rd->value, data_rd->mnemonic,index);
                 printf("Contenido actual de sp_list (stack):\n");
                 for (int i = 0; i <= 20; i++) {  // Asume que 'sp' es el índice del último elemento usado en el stack
-                    printf("sp_list[%d] = %d\n", i, sp_list[i]);
+                    printElementAtIndex(s, i);
+
                 }
-
-
+                printf("////////////////////////////////////////////////////////////////////////////\n");
+                for (int i = 0;i<=20;i++){
+                    printf("sp_counter[%d] = %d\n\n", i, sp_counter[i]);
+                }
             } else {
                 printf("Dirección de memoria no válida y rs1 no es sp\n");
             }
         }
 
     }
-    
 
     else{
 
         valor_memoria = data_memory->valor;
         data_rd->value = valor_memoria;
         printf("Registro %s(%s) es actualizado con el valor %d\n", data_rd->mnemonic, rd, valor_memoria);
-
-
     }
 
-
-    // Simulación de entrada de usuario
-   /* if (data_rd->value == Key_Input_Address) {  // Asumiendo que KEY_INPUT_ADDRESS es una dirección especial para E/S
-        printf("Ingrese un carácter: ");
-        scanf(" %c", &pressed_key);  // Note el espacio antes de %c para ignorar cualquier entrada previa del teclado
-        data_rd->value = (int)pressed_key;
-        printf("Carácter '%c' (ASCII %d) leído y almacenado en %s.\n", pressed_key, (int)pressed_key, data_rd->mnemonic);
-    }*/
-
-
      if (data_rd->value == Key_Input_Address) {  // Asumiendo que KEY_INPUT_ADDRESS es una dirección especial para E/S
-        // Leer el valor ASCII guardado en la dirección Key_Input_Address
-        estructura_data *input_data = find_data(table_data, Key_Input_Address);
-        if (input_data != NULL) {
-            pressed_key = (char)input_data->valor;
-            data_rd->value = (int)pressed_key;
-            printf("Carácter '%c' (ASCII %d) leído y almacenado en %s.\n", pressed_key, (int)pressed_key, data_rd->mnemonic);
-        }
+            data_rd->value = pressed_key;
     }
 
     PC = PC + 4;
@@ -1211,14 +1303,22 @@ void lw (char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_
 }
 
 
+
+
 void sw(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table, 
     char *rs1, 
     char *rs2, 
     int imm_value, 
-    DiccionarioData *table_data) {
+    DiccionarioData *table_data, Stack *s) {
 
     Estructura_register *data_rs1 = find_register(table, rs1);
     Estructura_register *data_rs2 = find_register(table, rs2);
+
+    if(strcmp(data_rs2->mnemonic, "zero") == 0){
+        data_rs2->value = 0;
+        data_rs1->value = 0;
+        //return;
+    }
 
     printf("Los registros son rs1(%s) y rs2(%s)\n", data_rs1->mnemonic,data_rs2->mnemonic);
     printf("La instruccion es: sw %s{%d}, %d(%s){%d}\n", data_rs2->mnemonic,data_rs2->value, imm_value, data_rs1->mnemonic, data_rs1->value);
@@ -1237,9 +1337,26 @@ void sw(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
     int offset = imm_value;
     int effective_address = base_address + offset;
 
+
+
+
     // Buscar o crear el nodo en la tabla de datos para la dirección efectiva
     estructura_data *data_memory = find_data(table_data, effective_address);
-    if (data_memory == NULL) {
+    if(saved_lui_pc-PC == 0 && strcmp(data_rs1->mnemonic, saved_lui_rd) == 0 && data_rs1->value == -65536){
+        if(imm_value == 4){
+            pressed_key = 0;
+        }
+
+        else if (imm_value == 0){
+            KEY_STATUS_ADDRESS = 0;
+            data_rs1->value = KEY_STATUS_ADDRESS;
+
+        }
+        PC = PC+4;
+        return;
+    }
+
+    else if (data_memory == NULL) {
         if(imm_value < 0){
 
             printf("No existe una dirección de memoria para almacenar, creando nueva entrada.\n");
@@ -1252,14 +1369,30 @@ void sw(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
         else if (strcmp(data_rs1->mnemonic,"sp") == 0){
         // Calcula el índice en sp_list usando sp y el offset inmediato
                 // Almacenar el valor en el stack en el índice calculado
-                int index = imm_value/4 + sp_counter;
-                sp_list[index] = data_rs2->value;
-                printf("sp_list[%d]=%d\n", index, sp_list[index]);
-                printf("Almacenado el valor %d de %s en el índice de stack %d\n", data_rs2->value, data_rs2->mnemonic, index);
-                for (int i = 0; i <= 20; i++) {  // Asume que 'sp' es el índice del último elemento usado en el stack
-                    printf("sp_list[%d] = %d\n", i, sp_list[i]);
+                push(s,data_rs2->value);
+
+                printf("El GETSIZE es: %d\n\n",getSize(s));
+                printf("El sp_counter[%d]=%d\n\n",sp_counter[counter],counter);
+
+                printf("El sp_counter es:%d\n\n", sp_counter[counter]);
+                int index =(getSize(s) - sp_counter[counter]) + imm_value/4;
+                if(index<0){
+                    index = 0;
                 }
-        }
+
+                 //= data_rs2->value;
+                printf("sp.content[%d]=%d\n\n", index, s->content[index]);
+                printf("Almacenado el valor %d de %s en el índice de stack %d\n\n", data_rs2->value, data_rs2->mnemonic, index);
+                for (int i = 0; i <= 20; i++) {  // Asume que 'sp' es el índice del último elemento usado en el stack
+                    printElementAtIndex(s, i);
+
+                }
+                printf("////////////////////////////////////////////////////////////////////////////\n");
+
+                for (int i = 0;i<=20;i++){
+                    printf("\nsp_counter[%d] = %d\n\n", i, sp_counter[i]);
+                }
+            }
 
         else {
             printf("rs2(%s){%d} <- rs1(%s){%d}\n", data_rs2->mnemonic, data_rs2->value, data_rs1->mnemonic, data_rs1->value);
@@ -1272,7 +1405,6 @@ void sw(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
 
             else {
                 data_rs2->value = data_rs1 ->value;
-
             }
         }
     } 
@@ -1290,6 +1422,7 @@ void sw(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
 
     PC = PC + 4;
 }
+
 
 
 
@@ -1330,12 +1463,27 @@ void xor(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_
     Estructura_register *data_rs2 = find_register(table, rs2);
     Estructura_register *data_rd = find_register(table, rd);
 
+    printf("La instruccion es xor %s,%s(%d),%s(%d)\n", data_rd->mnemonic,data_rs1->mnemonic,data_rs1->value,data_rs2->mnemonic,data_rs2->value);
+
+    if(strcmp(data_rs1->mnemonic, "zero") == 0){
+
+        data_rs1->value = 0;
+
+    }
+
+    if(strcmp(data_rs2->mnemonic, "zero") == 0){
+
+        data_rs2->value = 0;
+
+    }
+
+
     if (data_rs1 && data_rs2 && data_rd) {
         int result = data_rs1->value ^ data_rs2->value;
         data_rd->value = result;
         printf("Result of XOR: %d\n", result);
         PC = PC + 4;
-        //validator(lineas, banco_instrucciones, bank_register);
+        printf("El valor resultante es: %s(%d)\n", data_rd->mnemonic,data_rd->value);
 
 
     } else {
@@ -1352,6 +1500,15 @@ void xori(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario
     Estructura_register *data_rs1 = find_register(table, rs1);
     Estructura_register *data_rd = find_register(table, rd);
 
+    if(strcmp(data_rs1->mnemonic, "zero") == 0){
+
+        data_rs1->value = 0;
+
+
+    }
+
+    printf("La instruccion es xori %s,%s(%d),%d\n", data_rd->mnemonic,data_rs1->mnemonic,data_rs1->value,imm_value);
+
     // Verificar que los registros fueron encontrados
     if (data_rs1 == NULL || data_rd == NULL) {
         printf("Error: Registro no encontrado.\n");
@@ -1364,6 +1521,7 @@ void xori(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario
 
     // Asignar el resultado al registro de destino
     data_rd->value = result;
+    printf("El valor resultante es: %s(%d)\n", data_rd->mnemonic,data_rd->value);
     PC = PC + 4;
 
 
@@ -1431,7 +1589,7 @@ void instruction_r(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Di
 
 }
 
-void instruction_i(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *registerTable, char *nemonico, DiccionarioData *dataTable){
+void instruction_i(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *registerTable, char *nemonico, DiccionarioData *dataTable, Stack *s){
     char rs1[6];
     char imm[13];
     char rd[6];
@@ -1466,13 +1624,13 @@ void instruction_i(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Di
     }
 
         else if(strcmp(nemonico, "addi") == 0){
-            addi(lineas, numero_linea, registerTable, rs1, rd, immediate);
+            addi(lineas, numero_linea, registerTable, rs1, rd, immediate, s);
 
         }
 
 
         else if(strcmp(nemonico, "lw") == 0){
-            lw(lineas, numero_linea, registerTable, rs1, rd, immediate, dataTable);
+            lw(lineas, numero_linea, registerTable, rs1, rd, immediate, dataTable,s);
 
         }
 
@@ -1487,7 +1645,7 @@ void instruction_i(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Di
         
 }
 
-void instruction_s(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *registerTable, char *nemonico, DiccionarioData *dataTable){
+void instruction_s(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *registerTable, char *nemonico, DiccionarioData *dataTable, Stack *s){
     char rs2[6];
     char rs1[6];
     char imm[14];
@@ -1524,7 +1682,7 @@ void instruction_s(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Di
 
 
         if (strcmp(nemonico,"sw") == 0){
-            sw(lineas, numero_linea, registerTable, rs1, rs2, immediate, dataTable);
+            sw(lineas, numero_linea, registerTable, rs1, rs2, immediate, dataTable, s);
         }
 
 
@@ -1561,15 +1719,6 @@ void instruction_sb(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, D
         strncpy(imm + 7, lineas[numero_linea] + 20, 5);  // Copia 5 caracteres desde el índice 21
         imm[12] = '\0';  // Finaliza la cadena correctamente
 
-
-        /*imm[0] = lineas[numero_linea][0];  
-        imm[1] = lineas[numero_linea][24];  
-        strncpy(imm + 2, lineas[numero_linea] + 1, 6);  
-        imm[8] = '\0';
-        strncpy(imm , lineas[numero_linea] + 20, 4);  
-        imm[12] = '\0';*/
-          
-        //printf( "imm: %s\n",imm);
         
 
         long immediate = strtol(imm, NULL, 2);  // Convierte de binario a decimal
@@ -1606,6 +1755,7 @@ void instruction_sb(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, D
         else {
             printf("Mnemónico no reconocido: '%s'\n", nemonico);  // Diagnóstico para mnemónicos no reconocidos
         }
+
 
     
 }
@@ -1670,7 +1820,11 @@ void instruction_uj(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea ){
 }
 
 
-void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH], InstructionDiccionario *instructionTable, Diccionario_registros *registerTable, DiccionarioData *dataTable, Coordenada *coordTable, bool *quit) {
+void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH],
+            InstructionDiccionario *instructionTable,
+            Diccionario_registros *registerTable,
+            DiccionarioData *dataTable, 
+            Coordenada *coordTable, bool *quit, Stack *s) {
     char opcode[8]; // Array de 8 caracteres, 7 para el opcode y 1 para el carácter nulo
     char func3[4];  // Array para func3
     char funct7[8]; // Array para funct7, 7 caracteres + nulo
@@ -1694,10 +1848,54 @@ void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH], InstructionDiccionario *
 
         printf("PC actual de validator es: %d\n", PC);
 
+        const Uint8 *keystate = SDL_GetKeyboardState(NULL);
+
+
+        if(keystate[SDL_SCANCODE_1]){
+            pressed_key = 49;
+            KEY_STATUS_ADDRESS = 1;
+        }
+
+        else if(keystate[SDL_SCANCODE_2]){
+            pressed_key = 50;
+            KEY_STATUS_ADDRESS = 1;
+
+        }
+
+        else if(keystate[SDL_SCANCODE_W]){
+            pressed_key = 119;
+            KEY_STATUS_ADDRESS = 1;
+
+        }
+
+        else if(keystate[SDL_SCANCODE_S]){
+            pressed_key = 115;
+            KEY_STATUS_ADDRESS = 1;
+
+        }
+
+        else if(keystate[SDL_SCANCODE_O]){
+            pressed_key = 111;
+            KEY_STATUS_ADDRESS = 1;
+
+        }
+
+        else if(keystate[SDL_SCANCODE_L]){
+            pressed_key = 108;
+            KEY_STATUS_ADDRESS = 1;
+
+        }
+
+        else{
+            pressed_key = 0;
+            KEY_STATUS_ADDRESS = 0;
+
+        }
 
 
 
-        handleSDLEvents(quit, dataTable);
+
+        handleSDLEvents(quit);
 
         if (*quit) {
             break;
@@ -1780,14 +1978,14 @@ void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH], InstructionDiccionario *
                 }
 
                 else if (strcmp(tipo_instruccion, "I") == 0) {
-                    instruction_i(lineas, i, registerTable, instruccion, dataTable);
+                    instruction_i(lineas, i, registerTable, instruccion, dataTable, s);
                     i = (PC-text_init)/4-1;
 
 
                 }
 
                 else if (strcmp(tipo_instruccion, "S") == 0) {
-                    instruction_s(lineas, i, registerTable, instruccion, dataTable);
+                    instruction_s(lineas, i, registerTable, instruccion, dataTable, s);
                     i = (PC-text_init)/4-1;
 
 
@@ -1890,7 +2088,9 @@ void updateGraphics(SDL_Renderer *renderer, int x, int y, int color) {
 /////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-/*void handleSDLEvents(bool *quit) {
+
+
+void handleSDLEvents(bool *quit) {
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
         if (e.type == SDL_QUIT) {
@@ -1901,79 +2101,12 @@ void updateGraphics(SDL_Renderer *renderer, int x, int y, int color) {
                 SDL_DestroyRenderer(renderer);
                 SDL_DestroyWindow(window);
                 SDL_Quit();
-            }
-        }
-    }
-}*/
-
-void handleSDLEvents(bool *quit, DiccionarioData *diccionario_data) {    SDL_Event e;
-  /*  while (SDL_PollEvent(&e)) {
-        if (e.type == SDL_QUIT) {
-            *quit = true;
-        } else if (e.type == SDL_KEYDOWN) {
-            if (e.key.keysym.sym == SDLK_ESCAPE) { // Revisa si la tecla presionada es ESC
-                *quit = true;
-                SDL_DestroyRenderer(renderer);
-                SDL_DestroyWindow(window);
-                SDL_Quit();
-            } else if (e.key.keysym.sym == SDLK_1) { // Revisa si la tecla presionada es '1'
-                printf("Tecla '1' presionada\n");
-                pressed_key = '1'; // Guardar el valor ASCII de '1'
-                // Guardar el valor ASCII en la dirección Key_Input_Address
-                insert_data(diccionario_data, Key_Input_Address, (int)pressed_key, 0);
-
-
-            }
-        }
-    }*/
-
-    while (SDL_PollEvent(&e)) {
-        if (e.type == SDL_QUIT) {
-            *quit = true;
-        } else if (e.type == SDL_KEYDOWN) {
-            if (e.key.keysym.sym == SDLK_ESCAPE) { // Revisa si la tecla presionada es ESC
-                *quit = true;
-                SDL_DestroyRenderer(renderer);
-                SDL_DestroyWindow(window);
-                SDL_Quit();
-            } else {
-                printf("Tecla presionada: %c (ASCII %d)\n", e.key.keysym.sym, e.key.keysym.sym);
-                pressed_key = (char)e.key.keysym.sym; // Guardar el valor ASCII de la tecla presionada
-                // Guardar el valor ASCII en la dirección Key_Input_Address
-                insert_data(diccionario_data, Key_Input_Address, (int)pressed_key, 0);
-            }
         }
     }
 }
+}
 
 
-
-////////////////////////////////pruebaa
-  /*bool running = true;
-    SDL_Event event;
-
-   // while (running) {
-        // Procesar la cola de eventos
-        while (SDL_PollEvent(&event)) {
-            switch (event.type) {
-                case SDL_QUIT:
-                    running = false;
-                    break;
-                case SDL_KEYDOWN:
-                    printf("Tecla presionada: %c (ASCII %d)\n", event.key.keysym.sym, event.key.keysym.sym);
-
-                    insert_data(diccionario_data, Key_Input_Address, (int)pressed_key, 0);
-                    break;
-            }
-        }*/
-
-        // Limpiar la pantalla
-        //SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255); // fondo negro
-        //SDL_RenderClear(renderer);
-        //SDL_RenderPresent(renderer);
-   // }*/
-
-/////final prueba
 
 
 int main() {
@@ -1993,10 +2126,8 @@ int main() {
         return 1;  // Error al leer el archivo
     }
 
-
-
-
-
+    Stack s;
+    initStack(&s);
 
     // Crear un diccionario
     DiccionarioData *diccionario_data = createHashTable_data(1);
@@ -2026,7 +2157,7 @@ int main() {
 
     bool quit = false;
     while (!quit) {
-        validator(lineas, banco_instrucciones, bank_register, diccionario_data, diccionario_coordenadas, &quit);
+        validator(lineas, banco_instrucciones, bank_register, diccionario_data, diccionario_coordenadas, &quit, &s);
     }
 
     // Imprimir todas las coordenadas
