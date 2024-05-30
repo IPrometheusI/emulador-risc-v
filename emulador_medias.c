@@ -472,6 +472,9 @@ int leerData(char data[MAX_DATA][MAX_DATA_LENGTH]) {
     int num_data = 0;
 
     archivo = fopen("data_bin.txt", "r");
+//    archivo = fopen("bbman_data.txt", "r");
+
+
     if (archivo == NULL) {
         fprintf(stderr, "Error al abrir el archivo.\n");
         return -1;
@@ -502,6 +505,8 @@ int leerArchivo(char lineas[MAX_LINES][MAX_LINE_LENGTH]) {
 
     // Abre el archivo en modo lectura
     archivo = fopen("txt_bin.txt", "r");
+   // archivo = fopen("bbman_bin.txt", "r");
+
 
     // Verifica si el archivo se abrió correctamente
     if (archivo == NULL) {
@@ -1020,7 +1025,7 @@ void ecall(Diccionario_registros *table){
     if(data_a7->value == 32){
 
         printf("Ecall de delay de %d ms\n", data_a0->value);
-       //SDL_Delay(data_a0->value);
+       SDL_Delay(data_a0->value);
 
     }
     //Syscall de MIDIOut
@@ -1154,8 +1159,14 @@ void lw (char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_
 
     estructura_data *data_memory = find_data(table_data,llave_diccionario);
 
-     if (data_rd->value == -65536) {  // Asumiendo que KEY_INPUT_ADDRESS es una dirección especial para E/S
+     if (data_rd->value == -65536 && imm_value == 4) {  // Asumiendo que KEY_INPUT_ADDRESS es una dirección especial para E/S
         data_rd->value = pressed_key;
+        printf("Carácter '%c' (ASCII %d) leído y almacenado en %s.\n", pressed_key, pressed_key, data_rd->mnemonic);
+        return;
+    }
+
+     if (data_rd->value == -65536 && imm_value == 0) {  // Asumiendo que KEY_INPUT_ADDRESS es una dirección especial para E/S
+        data_rd->value = KEY_STATUS_ADDRESS;
         printf("Carácter '%c' (ASCII %d) leído y almacenado en %s.\n", pressed_key, pressed_key, data_rd->mnemonic);
         return;
     }
@@ -1251,11 +1262,19 @@ void sw(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
     int offset = imm_value;
     int effective_address = base_address + offset;
 
-    if(data_rs1->value == key_status_address){
+    if(data_rs1->value == -65536 && offset == 0){
         printf("Detecte status address!\n");
         KEY_STATUS_ADDRESS = 0;
         return;
     }
+
+    if(data_rs1->value == -65536 && offset == 4){
+        printf("Detecte status address!\n");
+        pressed_key = 0;
+        return;
+    }
+
+
 
     // Buscar o crear el nodo en la tabla de datos para la dirección efectiva
     estructura_data *data_memory = find_data(table_data, effective_address);
@@ -1717,7 +1736,7 @@ void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH], InstructionDiccionario *
         }
 
         else{
-            //pressed_key = 0;
+            pressed_key = 0;
             //KEY_STATUS_ADDRESS = 0;
 
         }
