@@ -116,22 +116,7 @@ void liberarDiccionarioCoordenadas(Coordenada *diccionario) {
     free(diccionario);
 }
 
-// Función para imprimir una coordenada específica
-void imprimirCoordenada(Coordenada *diccionario, int indice) {
-    if (diccionario) {
-        printf("Indice %d -> (%d, %d)\n", indice, diccionario[indice].x, diccionario[indice].y);
-    }
-}
 
-
-// Función para imprimir todas las coordenadas
-void imprimirTodasCoordenadas(Coordenada *diccionario, int size) {
-    if (diccionario) {
-        for (int i = 0; i < size; i++) {
-            printf("Indice %d -> (%d, %d)\n", i, diccionario[i].x, diccionario[i].y);
-        }
-    }
-}
 //······························Creacion del banco de registros······································
 
 
@@ -507,16 +492,6 @@ int leerData(char data[MAX_DATA][MAX_DATA_LENGTH]) {
 }
 
 
-// Imprimir todo el diccionario
-void printDictionary_data(DiccionarioData *table) {
-    for (int i = 0; i < table->size; i++) {
-        NodeData *node = table->buckets[i];
-        while (node) {
-            printf("Linea: %d, Direccion: %d, Valor: %d\n", node->acceso.linea, node->acceso.direccion, node->acceso.valor);
-            node = node->next;
-        }
-    }
-}
 
 
 
@@ -1045,7 +1020,7 @@ void ecall(Diccionario_registros *table){
     if(data_a7->value == 32){
 
         printf("Ecall de delay de %d ms\n", data_a0->value);
-        SDL_Delay(data_a0->value);
+       //SDL_Delay(data_a0->value);
 
     }
     //Syscall de MIDIOut
@@ -1105,30 +1080,9 @@ void addi(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario
                     sp_counter = sp_counter - abs(imm_value)/4;
                     printf("Imm positivo: sp_counter = %d\n", sp_counter);
                 }
-                if (sp_counter < 100){
-                    data_ra->value = sp_list[101];
-                    neg_counter = 1;
-                    printf("data_ra = %s y data_ra = %d\n", data_ra->mnemonic, data_ra->value);
-                    printf("sp_list[101] = %d\n", sp_list[101]);
-                    sp_counter= 100;
-                    neg_counter = 1;
-                    return;
-
-                }
-
 
             }
-        else if(strcmp(data_rs1->mnemonic,"zero")==0){
-            int result = 0 + imm_value;
-            data_rd->value = result;
-            printf("Operación Addi: %s(%d) + %d = %s(%d)\n\n",
-            data_rs1->mnemonic, data_rs1->value,
-            imm_value,
-            data_rd->mnemonic, data_rd->value);
 
-
-
-        }
 
         else{
         int result = data_rs1->value + imm_value;
@@ -1199,7 +1153,13 @@ void lw (char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_
     printf("La direccion del data es: %d\n",llave_diccionario);
 
     estructura_data *data_memory = find_data(table_data,llave_diccionario);
-    if (data_memory == NULL) {
+
+     if (data_rd->value == -65536) {  // Asumiendo que KEY_INPUT_ADDRESS es una dirección especial para E/S
+        data_rd->value = pressed_key;
+        printf("Carácter '%c' (ASCII %d) leído y almacenado en %s.\n", pressed_key, pressed_key, data_rd->mnemonic);
+        return;
+    }
+    else if (data_memory == NULL) {
         printf("LLave no encontrada: %d\n", llave_diccionario);
         if (llave_diccionario < 0) {
             unsigned long canonical_decimal = (unsigned long)llave_diccionario & 0xFFFFFFFF;
@@ -1207,6 +1167,7 @@ void lw (char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_
             printf("El valor canónico decimal del inmediato negativo es: %lu\n", canonical_decimal);
             printf("El valor canónico decimal se guarda en: rd(%s)\n",data_rd->mnemonic);
             data_rd->value = canonical_decimal;
+            return;
 
         }
         else {
@@ -1223,7 +1184,7 @@ void lw (char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_
                 for (int i = 98; i <= 120; i++) {  // Asume que 'sp' es el índice del último elemento usado en el stack
                     printf("sp_list[%d] = %d\n", i, sp_list[i]);
                 }
-
+                return;
             } 
 
             else {
@@ -1244,11 +1205,7 @@ void lw (char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_
 
     }
 
-     if (data_rd->value == Key_Input_Address) {  // Asumiendo que KEY_INPUT_ADDRESS es una dirección especial para E/S
-        data_rd->value = pressed_key;
-        printf("Carácter '%c' (ASCII %d) leído y almacenado en %s.\n", pressed_key, (int)pressed_key, data_rd->mnemonic);
-        
-    }
+
 
     return;
 }
@@ -1317,13 +1274,6 @@ void sw(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
         }
         else if (strcmp(data_rs1->mnemonic,"sp") == 0){
         // Calcula el índice en sp_list usando sp y el offset inmediato
-                // Almacenar el valor en el stack en el índice calculado
-                if (strcmp(data_rs2->mnemonic,"ra") == 0 && neg_counter == 1){
-                    //last_ra = data_rs2->value;
-                    neg_counter = 0;
-                    return;
-
-                }
                
                 int index = imm_value/4 + sp_counter;
                 sp_list[index] = data_rs2->value;
@@ -1453,9 +1403,7 @@ void xori(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario
     Estructura_register *data_rd = find_register(table, rd);
 
     if(strcmp(data_rs1->mnemonic, "zero") == 0){
-
         data_rs1->value = 0;
-
 
     }
 
@@ -1769,8 +1717,8 @@ void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH], InstructionDiccionario *
         }
 
         else{
-            pressed_key = 0;
-            KEY_STATUS_ADDRESS = 0;
+            //pressed_key = 0;
+            //KEY_STATUS_ADDRESS = 0;
 
         }
 
@@ -2032,9 +1980,9 @@ int main() {
 
 
     bool quit = false;
-    while (!quit) {
-        validator(lineas, banco_instrucciones, bank_register, diccionario_data, diccionario_coordenadas, &quit);
-    }
+
+    validator(lineas, banco_instrucciones, bank_register, diccionario_data, diccionario_coordenadas, &quit);
+    
 
     // Imprimir todas las coordenadas
     //imprimirTodasCoordenadas(diccionario_coordenadas, size_coord);
