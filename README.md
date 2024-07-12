@@ -1,23 +1,34 @@
-# Emulador RISC-V
 
-Este proyecto consiste en el desarrollo de un emulador para la arquitectura RISC-V, implementado en el lenguaje de programación C y diseñado para operar en sistemas Linux. El emulador permitirá la simulación de operaciones básicas de la arquitectura RISC-V, facilitando la comprensión y el estudio de esta tecnología emergente en el ámbito de los sistemas computacionales.
+# RISC-V Emulator
 
-## Descripción
+This project involves the development of an emulator for the RISC-V architecture, implemented in the C programming language and designed to operate on Linux systems. The emulator will allow the simulation of basic operations of the RISC-V architecture, facilitating the understanding and study of this emerging technology in the field of computer systems.
 
-El emulador RISC-V simula el conjunto de instrucciones de la arquitectura RISC-V, permitiendo a los usuarios ejecutar programas escritos para esta arquitectura sin necesidad de hardware específico. Este proyecto es especialmente útil para desarrolladores, estudiantes y entusiastas de la computación que deseen experimentar con RISC-V o desarrollar software compatible.
+## Description
 
-## Características
+The RISC-V emulator simulates the instruction set of the RISC-V architecture, allowing users to run programs written for this architecture without the need for specific hardware. This project is especially useful for developers, students, and computing enthusiasts who wish to experiment with RISC-V or develop compatible software.
 
-- **Simulación Completa:** Emula todas las operaciones básicas del conjunto de instrucciones RISC-V.
-- **Interfaz de Línea de Comandos:** Permite a los usuarios interactuar con el emulador mediante una interfaz de línea de comandos simple y efectiva.
-- **Soporte para Modos de Ejecución:** Incluye modos de ejecución paso a paso y ejecución continua.
+**Note:** The emulator is largely incomplete and requires further development.
 
-## Instalación
+## Installation
 
-Para instalar y comenzar a utilizar el emulador RISC-V en su sistema Linux, siga estos pasos:
+To install and start using the RISC-V emulator on your Linux system, follow these steps:
 
-1. **Clonar el Repositorio:**
-   ```bash
-   git clone https://gitlab.com/dsd5171006/emulador-risc-v.git
-   cd emulador-risc-v
+1. **Clone the Repository:**
+   
+```bash
+git clone https://gitlab.com/dsd5171006/emulador-risc-v.git
+cd emulador-risc-v
+```
 
+The `data_bin.txt` and `text_bin.txt` files are required.
+
+In the console, the program is executed with the `make` command.
+
+The emulator can run Pong and Bomberman games.
+
+## Authors
+- Maickol Fernandez
+- Jordi Perez
+
+## License
+This project is licensed under the MIT License.
