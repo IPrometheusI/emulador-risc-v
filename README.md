@@ -59,6 +59,17 @@ También se puede usar:
 ./build/salida --help
 ```
 
+Opciones útiles de rendimiento:
+
+```bash
+./build/salida --game pong --fps 120
+./build/salida --game bomberman --fps 0
+./build/salida --game pong --trace
+```
+
+- `--fps n` limita la frecuencia de render (sube `n` o usa `0` para sin límite).
+- `--trace` activa logs detallados (más lento), por defecto está desactivado.
+
 ## Notas
 
 - Si deseas usar otros binarios, puedes sobrescribir rutas con `--text` y `--data`.

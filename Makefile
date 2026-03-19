@@ -9,7 +9,7 @@ EXEC=$(B_DIR)/salida
 
 # Configuración de compilación
 CC=gcc
-CFLAGS?=-O0
+CFLAGS?=-O2
 ARGS?=
 # Opciones de SDL
 CC_SDL=$(shell sdl2-config --cflags --libs)

@@ -12,6 +12,7 @@
 #include <unistd.h>
 #include <stdbool.h>
 #include <time.h>
+#include <stdarg.h>
 
 //gcc -g -o a.out emulador.c -lSDL2 -lm
 //valgrind ./a.out
@@ -19,18 +20,39 @@
 
 
 void updateGraphics(SDL_Renderer *renderer, int x, int y, int color);
+static void maybeRenderFramebuffer(SDL_Renderer *renderer, bool force);
 int bbman = 0;
 static const char *selected_text_file = "assets/games/pong/text.bin";
 static const char *selected_data_file = "assets/games/pong/data.bin";
 static int render_delay_ms = 0;
+static bool trace_enabled = false;
+static Uint32 render_interval_ms = 16;
+static Uint32 last_render_ticks = 0;
+static bool framebuffer_dirty = true;
+
+static int tracePrintf(const char *fmt, ...) {
+    if (!trace_enabled) {
+        return 0;
+    }
+
+    va_list args;
+    va_start(args, fmt);
+    int written = vfprintf(stdout, fmt, args);
+    va_end(args);
+    return written;
+}
+
+#define printf(...) tracePrintf(__VA_ARGS__)
 
 static void printUsage(const char *program_name) {
     fprintf(stderr,
-        "Uso: %s [--game pong|bomberman] [--text archivo] [--data archivo] [--render-delay-ms n] [--slow]\n"
+        "Uso: %s [--game pong|bomberman] [--text archivo] [--data archivo] [--fps n] [--trace] [--render-delay-ms n] [--slow]\n"
         "  --game pong         Usa assets/games/pong/text.bin y assets/games/pong/data.bin\n"
         "  --game bomberman    Usa assets/games/bomberman/text.bin y assets/games/bomberman/data.bin\n"
         "  --text archivo      Sobrescribe el archivo .text a cargar\n"
         "  --data archivo      Sobrescribe el archivo .data a cargar\n"
+        "  --fps n             Limita el render a n FPS (0 = sin limite, por defecto 60)\n"
+        "  --trace             Habilita logs detallados de ejecucion (mas lento)\n"
         "  --render-delay-ms n Retrasa cada pintado n milisegundos\n"
         "  --slow              Atajo para --render-delay-ms 30\n"
         "  --help              Muestra esta ayuda\n",
@@ -86,6 +108,32 @@ static bool parseArguments(int argc, char **argv) {
             }
 
             selected_data_file = argv[++i];
+            continue;
+        }
+
+        if (strcmp(argv[i], "--trace") == 0) {
+            trace_enabled = true;
+            continue;
+        }
+
+        if (strcmp(argv[i], "--fps") == 0) {
+            if (i + 1 >= argc) {
+                fprintf(stderr, "Falta el valor para --fps\n");
+                return false;
+            }
+
+            char *endptr = NULL;
+            long parsed = strtol(argv[++i], &endptr, 10);
+            if (endptr == argv[i] || *endptr != '\0' || parsed < 0 || parsed > 1000) {
+                fprintf(stderr, "Valor invalido para --fps: %s (usa 0..1000)\n", argv[i]);
+                return false;
+            }
+
+            if (parsed == 0) {
+                render_interval_ms = 0;
+            } else {
+                render_interval_ms = (Uint32)(1000 / parsed);
+            }
             continue;
         }
 
@@ -202,12 +250,23 @@ int KEY_STATUS_ADDRESS = 0; //Direccion del status donde se guarda el ASCII de l
 
 
 //Para manejo de sp
-#define MAX_SIZE 100
+#define SP_LIST_CAPACITY 65536
 // Array global que simula el stack
-int sp_list[200] = {0};
+int sp_list[SP_LIST_CAPACITY] = {0};
 int sp_pointer = 0;
 int last_ra;
 int neg_counter;
+
+static bool isValidSpIndex(int index, const char *context) {
+    if (index >= 0 && index < SP_LIST_CAPACITY) {
+        return true;
+    }
+
+    fprintf(stderr,
+            "Stack emulado fuera de rango en %s: index=%d, sp_counter=%d, capacidad=%d\n",
+            context, index, sp_counter, SP_LIST_CAPACITY);
+    return false;
+}
 
 int colores_guardados[5000]={0};
 
@@ -266,7 +325,29 @@ typedef struct NodeRegister {
 typedef struct {
     NodeRegister **buckets;
     int size;
+    Estructura_register *direct[32];
 } Diccionario_registros;
+
+static int binary5ToIndex(const char *bits) {
+    if (bits == NULL) {
+        return -1;
+    }
+
+    int value = 0;
+    for (int i = 0; i < 5; ++i) {
+        char c = bits[i];
+        if (c != '0' && c != '1') {
+            return -1;
+        }
+        value = (value << 1) | (c - '0');
+    }
+
+    if (bits[5] != '\0') {
+        return -1;
+    }
+
+    return value;
+}
 
 // Función de hash simple basada en la suma de caracteres de la cadena clave
 // Función de hash para registros
@@ -285,6 +366,9 @@ Diccionario_registros *createHashTable_register(int size) {
     for (int i = 0; i < size; i++) {
         table->buckets[i] = NULL;
     }
+    for (int i = 0; i < 32; i++) {
+        table->direct[i] = NULL;
+    }
     return table;
 }
 // Insertar un nuevo nodo en la tabla hash
@@ -300,10 +384,20 @@ void insert_register(Diccionario_registros *table, char *identificador_binario, 
     newNode->pair.Estructura_register.value = value;
     newNode->next = table->buckets[index];
     table->buckets[index] = newNode;
+
+    int direct_index = binary5ToIndex(identificador_binario);
+    if (direct_index >= 0) {
+        table->direct[direct_index] = &newNode->pair.Estructura_register;
+    }
 }
 
 // Buscar un nodo en la tabla hash
 Estructura_register *find_register(Diccionario_registros *table, char *identificador_binario) {
+    int direct_index = binary5ToIndex(identificador_binario);
+    if (direct_index >= 0) {
+        return table->direct[direct_index];
+    }
+
 unsigned int index = hashRegister(identificador_binario, table->size);
     NodeRegister *node = table->buckets[index];
     while (node) {
@@ -395,7 +489,29 @@ typedef struct InstructionNode {
 typedef struct {
     InstructionNode **buckets;
     int size;
+    InstructionData *direct[1024];
 } InstructionDiccionario;
+
+static int binaryKeyToIndex(const char *bits, int width) {
+    if (bits == NULL) {
+        return -1;
+    }
+
+    int value = 0;
+    for (int i = 0; i < width; ++i) {
+        char c = bits[i];
+        if (c != '0' && c != '1') {
+            return -1;
+        }
+        value = (value << 1) | (c - '0');
+    }
+
+    if (bits[width] != '\0') {
+        return -1;
+    }
+
+    return value;
+}
 
 // Función de hash simple basada en la suma de caracteres de la cadena clave
 unsigned int hashInstruction(char *opcode, int tableSize) {
@@ -414,6 +530,9 @@ InstructionDiccionario *createInstructionTable(int size) {
     for (int i = 0; i < size; i++) {
         table->buckets[i] = NULL;
     }
+    for (int i = 0; i < 1024; i++) {
+        table->direct[i] = NULL;
+    }
     return table;
 }
 
@@ -430,10 +549,20 @@ void insertInstruction(InstructionDiccionario *table, char *opcode, char *mnemon
     newNode->pair.instruction.instrType = strdup(type);
     newNode->next = table->buckets[index];
     table->buckets[index] = newNode;
+
+    int direct_index = binaryKeyToIndex(opcode, 10);
+    if (direct_index >= 0) {
+        table->direct[direct_index] = &newNode->pair.instruction;
+    }
 }
 
 // Buscar un nodo en la tabla hash de instrucciones
 InstructionData *findInstruction(InstructionDiccionario *table, char *opcode) {
+    int direct_index = binaryKeyToIndex(opcode, 10);
+    if (direct_index >= 0) {
+        return table->direct[direct_index];
+    }
+
     unsigned int index = hashInstruction(opcode, table->size);
     InstructionNode *node = table->buckets[index];
     while (node) {
@@ -542,7 +671,7 @@ void handleSDLEvents(bool *quit, DiccionarioData *diccionario_data, InstructionD
 // Función de hash simple basada en el valor de la clave
 // Función de hash para datos
 unsigned int hashData(int direccion, int tableSize) {
-    return direccion % tableSize;
+    return ((unsigned int)direccion) % (unsigned int)tableSize;
 }
 // Crear una tabla hash
 DiccionarioData *createHashTable_data(int size) {
@@ -1251,6 +1380,10 @@ void addi(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario
                     printf("Imm positivo: sp_counter = %d\n", sp_counter);
                 }
 
+                if (!isValidSpIndex(sp_counter, "addi(sp,sp,imm)")) {
+                    exit(-1);
+                }
+
             }
 
 
@@ -1357,6 +1490,9 @@ void lw (char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_
                 }
 
                 int index = sp_counter + (imm_value / 4);
+                if (!isValidSpIndex(index, "lw(sp+imm)")) {
+                    exit(-1);
+                }
 
                 data_rd->value = sp_list[index];
 
@@ -1499,18 +1635,6 @@ void sw(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
 
 
 
-    if(strcmp(data_rs2->mnemonic, "zero") == 0){
-        data_rs2->value = 0;
-        data_rs1->value = 0;
-        return;
-    }
-
-
-    printf("Los registros son rs1(%s) y rs2(%s)\n", data_rs1->mnemonic,data_rs2->mnemonic);
-    printf("La instruccion es: sw %s{%d}, %d(%s){%d}\n", data_rs2->mnemonic,data_rs2->value, imm_value, data_rs1->mnemonic, data_rs1->value);
-
-
-
     if (data_rs1 == NULL) {
         printf("Registro no encontrado: %s\n", rs1);
         exit(-1);
@@ -1524,6 +1648,14 @@ void sw(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
 
         return;
     }
+
+    if(strcmp(data_rs2->mnemonic, "zero") == 0){
+        data_rs2->value = 0;
+    }
+
+
+    printf("Los registros son rs1(%s) y rs2(%s)\n", data_rs1->mnemonic,data_rs2->mnemonic);
+    printf("La instruccion es: sw %s{%d}, %d(%s){%d}\n", data_rs2->mnemonic,data_rs2->value, imm_value, data_rs1->mnemonic, data_rs1->value);
 
     int base_address = data_rs1->value;
     int offset = imm_value;
@@ -1563,6 +1695,9 @@ void sw(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
         // Calcula el índice en sp_list usando sp y el offset inmediato
                
                 int index = imm_value/4 + sp_counter;
+                if (!isValidSpIndex(index, "sw(sp+imm)")) {
+                    exit(-1);
+                }
                 sp_list[index] = data_rs2->value;
                 printf("sp_list[%d]=%d\n", index, sp_list[index]);
                 printf("Almacenado el valor %d de %s en el índice de stack %d\n", data_rs2->value, data_rs2->mnemonic, index);
@@ -1726,13 +1861,19 @@ void jalr(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario
     if (data_rs1 && data_rd) {
         // Realizar la operación jalr
 
-        int local_pc = PC;
-        PC = data_rs1 -> value + imm_value;
-        // Actualizar el valor en el registro rd
+        int return_pc = PC + 4;
+        int target_pc = data_rs1->value + imm_value;
+        PC = target_pc;
 
-        data_rd -> value = PC + 4; 
+        // jalr: rd recibe el PC anterior + 4 (si rd != zero).
+        if (strcmp(data_rd->mnemonic, "zero") == 0) {
+            data_rd->value = 0;
+        } else {
+            data_rd->value = return_pc;
+        }
 
-        printf("La operación jalr tiene R[%s] = PC(%d) + 4; PC = R[rs1(%s)](%d) + imm(%d)\n", data_rd->mnemonic,PC,data_rs1->mnemonic,data_rs1->value,imm_value);
+        printf("La operación jalr tiene R[%s] = %d; PC = R[rs1(%s)](%d) + imm(%d) = %d\n",
+               data_rd->mnemonic, data_rd->value, data_rs1->mnemonic, data_rs1->value, imm_value, target_pc);
 
     } else {
         // Si alguno de los registros no se encuentra, informar el error
@@ -1976,33 +2117,24 @@ void preciseDelay(float milliseconds) {
     Uint32 end = start + (Uint32)milliseconds;
     while (SDL_GetTicks() < end);
 }
-void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH], InstructionDiccionario *instructionTable, Diccionario_registros *registerTable, DiccionarioData *dataTable,
+void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH], int num_lineas, InstructionDiccionario *instructionTable, Diccionario_registros *registerTable, DiccionarioData *dataTable,
  Coordenada *coordTable, bool *quit) {
     char opcode[8]; // Array de 8 caracteres, 7 para el opcode y 1 para el carácter nulo
     char func3[4];  // Array para func3
     char funct7[8]; // Array para funct7, 7 caracteres + nulo
     char opcode_func3[OPCODE_FUNC3_LENGTH];  // Array para almacenar la concatenación de opcode y func3
-    int x;
-    int y;
-    int color;
-
-
-        Estructura_register *data_a0 = find_register(registerTable, "01010");
-        Estructura_register *data_a1 = find_register(registerTable, "01011");
-        Estructura_register *data_a2 = find_register(registerTable, "01100");
-        Estructura_register *data_t1 = find_register(registerTable, "00110");
-        Estructura_register *data_zero = find_register(registerTable, "00000");
-
+    Estructura_register *data_zero = find_register(registerTable, "00000");
 
 
     for (int i = 0; i < 100000000; i++) {
+        if (i < 0 || i >= num_lineas) {
+            break;
+        }
+
         printf("\n\n#########################################################################################\n");
 
         printf("PC actual de validator es: %d\n", PC);
         data_zero->value = 0;
-    
-        if(bbman) SDL_Delay(0.9);
-        else if (!bbman) SDL_Delay(0.9);
 
         const Uint8 *keystate = SDL_GetKeyboardState(NULL);
 
@@ -2092,9 +2224,10 @@ void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH], InstructionDiccionario *
         strncpy(func3, lineas[i] + 17, 3);
         func3[3] = '\0';
 
-        // Concatenar opcode y func3
-        strcpy(opcode_func3, opcode);
-        strcat(opcode_func3, func3);
+        // Concatenar opcode y func3 sin recorridos extra.
+        memcpy(opcode_func3, opcode, 7);
+        memcpy(opcode_func3 + 7, func3, 3);
+        opcode_func3[10] = '\0';
 
         // Muestra el opcode extraído para verificar
         //printf("Opcode extraído: %s, func3: %s, funct7: %s\n", opcode, func3, funct7);
@@ -2191,7 +2324,11 @@ void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH], InstructionDiccionario *
                 exit(-1);
             }
         }
+
+        maybeRenderFramebuffer(renderer, false);
     }
+
+    maybeRenderFramebuffer(renderer, true);
 }
 
 
@@ -2199,13 +2336,13 @@ void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH], InstructionDiccionario *
 //Funcion para crear el sdl y dividirlo en cuadriculas
 int initSDL(SDL_Window **window, SDL_Renderer **renderer) {
     if (SDL_Init(SDL_INIT_VIDEO) < 0) {
-        printf("SDL could not initialize! SDL_Error: %s\n", SDL_GetError());
+        fprintf(stderr, "SDL could not initialize! SDL_Error: %s\n", SDL_GetError());
         return 1;
     }
 
     *window = SDL_CreateWindow("Emulador", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, GRID_WIDTH * CELL_SIZE, GRID_HEIGHT * CELL_SIZE, 0);
     if (*window == NULL) {
-        printf("Window could not be created! SDL_Error: %s\n", SDL_GetError());
+        fprintf(stderr, "Window could not be created! SDL_Error: %s\n", SDL_GetError());
         SDL_Quit();
         return 1;
     }
@@ -2216,7 +2353,7 @@ int initSDL(SDL_Window **window, SDL_Renderer **renderer) {
     }
 
     if (*renderer == NULL) {
-        printf("Renderer could not be created! SDL Error: %s\n", SDL_GetError());
+        fprintf(stderr, "Renderer could not be created! SDL Error: %s\n", SDL_GetError());
         SDL_DestroyWindow(*window);
         SDL_Quit();
         return 1;
@@ -2264,16 +2401,32 @@ static void renderFramebuffer(SDL_Renderer *renderer) {
     SDL_RenderPresent(renderer);
 }
 
+static void maybeRenderFramebuffer(SDL_Renderer *renderer, bool force) {
+    if (renderer == NULL || !framebuffer_dirty) {
+        return;
+    }
 
-void updateGraphics(SDL_Renderer *renderer, int x, int y, int color) {
-    (void)x;
-    (void)y;
-    (void)color;
+    Uint32 now = SDL_GetTicks();
+    if (!force && render_interval_ms > 0 && (now - last_render_ticks) < render_interval_ms) {
+        return;
+    }
+
     renderFramebuffer(renderer);
+    framebuffer_dirty = false;
+    last_render_ticks = now;
 
     if (render_delay_ms > 0) {
         SDL_Delay((Uint32)render_delay_ms);
     }
+}
+
+
+void updateGraphics(SDL_Renderer *renderer, int x, int y, int color) {
+    (void)renderer;
+    (void)x;
+    (void)y;
+    (void)color;
+    framebuffer_dirty = true;
 }
 
 
@@ -2311,6 +2464,9 @@ int main(int argc, char **argv) {
     char lineas[MAX_LINES][MAX_LINE_LENGTH];
     int num_lineas = 0;
     num_lineas = leerArchivo(lineas);
+    if (num_lineas == -1) {
+        return 1;
+    }
 
     char data[MAX_DATA][MAX_DATA_LENGTH];
     int num_data = leerData(data);
@@ -2321,9 +2477,10 @@ int main(int argc, char **argv) {
 
 
     // Crear un diccionario
-    DiccionarioData *diccionario_data = createHashTable_data(1);
+    DiccionarioData *diccionario_data = createHashTable_data(4096);
 
-    for (int i = 0; i < 1020; i++) {
+    int data_limit = (num_data < 1020) ? num_data : 1020;
+    for (int i = 0; i < data_limit; i++) {
     // Verificar la condición para crear datos
     if (create_data == 0 && i<1020) {
         // Convertir cada línea leída a un valor entero
@@ -2350,7 +2507,7 @@ int main(int argc, char **argv) {
 
     bool quit = false;
 
-    validator(lineas, banco_instrucciones, bank_register, diccionario_data, diccionario_coordenadas, &quit);
+    validator(lineas, num_lineas, banco_instrucciones, bank_register, diccionario_data, diccionario_coordenadas, &quit);
     
 
 

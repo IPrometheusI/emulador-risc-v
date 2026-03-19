@@ -1,0 +1,269 @@
+\documentclass[11pt,letterpaper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish]{babel}
+\usepackage{geometry}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{hyperref}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+
+\geometry{margin=1in}
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    urlcolor=blue,
+    citecolor=blue
+}
+
+\lstdefinestyle{cstyle}{
+    language=C,
+    basicstyle=\ttfamily\small,
+    keywordstyle=\color{blue},
+    commentstyle=\color{teal!70!black},
+    stringstyle=\color{purple!70!black},
+    numbers=left,
+    numberstyle=\tiny\color{gray},
+    stepnumber=1,
+    numbersep=8pt,
+    showstringspaces=false,
+    breaklines=true,
+    frame=single,
+    tabsize=4
+}
+
+\title{Analisis de Cuellos de Botella de Ejecucion\\Emulador RISC-V (Antes y Despues)}
+\author{Proyecto \texttt{emulador-risc-v}}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\section{Objetivo}
+Este documento explica los cuellos de botella principales del emulador en tiempo de ejecucion de instrucciones y describe el \textbf{antes vs despues} de la optimizacion aplicada. El enfoque es practico:
+\begin{itemize}[leftmargin=*]
+    \item que generaba costo innecesario,
+    \item que cambio en codigo,
+    \item por que el cambio reduce latencia por instruccion,
+    \item ejemplos visuales para entender el impacto.
+\end{itemize}
+
+\section{Resumen Tecnico}
+Cambios relevantes incorporados:
+\begin{itemize}[leftmargin=*]
+    \item logs de \texttt{printf} pasan a modo opcional con \texttt{--trace};
+    \item render desacoplado de cada \texttt{sw} y limitado por FPS (\texttt{--fps});
+    \item tabla hash de datos pasa de tamano 1 a 4096 buckets;
+    \item hash de datos seguro para direcciones negativas;
+    \item lookup directo para registros (32) e instrucciones (1024);
+    \item compilacion por defecto en \texttt{-O2} en lugar de \texttt{-O0}.
+\end{itemize}
+
+\section{Antes vs Despues por Cuello de Botella}
+
+\subsection{1) I/O de consola dentro del hot path}
+\textbf{Antes:} se imprimia informacion en casi cada instruccion y subrutina (\texttt{addi}, \texttt{lw}, \texttt{sw}, branches, etc).\\
+\textbf{Despues:} los logs quedan desactivados por defecto y solo se habilitan con \texttt{--trace}.
+
+\begin{lstlisting}[style=cstyle,caption={Patron de logging (antes/despues)}]
+// Antes: printf(...) en ruta caliente
+// Despues:
+static bool trace_enabled = false;
+static int tracePrintf(const char *fmt, ...) {
+    if (!trace_enabled) return 0;
+    ...
+}
+#define printf(...) tracePrintf(__VA_ARGS__)
+\end{lstlisting}
+
+\textbf{Efecto teorico:}
+\[
+T_{\text{instr}} = T_{\text{decode}} + T_{\text{exec}} + T_{\text{log}}
+\]
+Con \texttt{--trace} desactivado, \(T_{\text{log}}\) se vuelve cercano a cero.
+
+\subsection{2) Tabla de datos con colision total}
+\textbf{Antes:} \texttt{createHashTable\_data(1)} forzaba que todas las direcciones compartieran el mismo bucket.\\
+\textbf{Despues:} \texttt{createHashTable\_data(4096)} reduce longitud de cadenas de colision de forma drastica.
+
+\begin{lstlisting}[style=cstyle,caption={Cambio estructural del diccionario de datos}]
+// Antes
+DiccionarioData *diccionario_data = createHashTable_data(1);
+
+// Despues
+DiccionarioData *diccionario_data = createHashTable_data(4096);
+\end{lstlisting}
+
+Adicionalmente, se normalizo el hash para direccion negativa:
+\begin{lstlisting}[style=cstyle]
+unsigned int hashData(int direccion, int tableSize) {
+    return ((unsigned int)direccion) % (unsigned int)tableSize;
+}
+\end{lstlisting}
+
+\textbf{Efecto teorico:}
+\[
+\text{Costo medio de } find\_data \approx O(1) \text{ (despues)} \quad \text{vs} \quad O(n) \text{ (antes)}
+\]
+
+\subsection{3) Render por escritura de memoria de video}
+\textbf{Antes:} cada \texttt{sw} a framebuffer disparaba render completo inmediato.\\
+\textbf{Despues:} \texttt{sw} solo marca ``dirty'' y el render se realiza por lotes en \texttt{validator} con control por tiempo.
+
+\begin{lstlisting}[style=cstyle,caption={Render por lote}]
+// sw -> updateGraphics(...)
+void updateGraphics(...) {
+    framebuffer_dirty = true;
+}
+
+static void maybeRenderFramebuffer(..., bool force) {
+    if (!framebuffer_dirty) return;
+    if (!force && render_interval_ms > 0 && dt < render_interval_ms) return;
+    renderFramebuffer(renderer);
+    framebuffer_dirty = false;
+}
+\end{lstlisting}
+
+\textbf{Efecto teorico:}
+\[
+\text{renders por segundo} \approx \min(\text{writes a framebuffer}, \text{FPS objetivo})
+\]
+En practica, esto recorta un gran volumen de trabajo de SDL en escenas con muchas escrituras.
+
+\subsection{4) Lookup hash+strcmp repetido para registros e instrucciones}
+\textbf{Antes:} cada acceso hacia hash + recorrido + \texttt{strcmp}.\\
+\textbf{Despues:} cache directa indexada por bits:
+\begin{itemize}[leftmargin=*]
+    \item registros: arreglo directo de 32 punteros;
+    \item instrucciones: arreglo directo de 1024 entradas para \texttt{opcode+func3}.
+\end{itemize}
+
+\textbf{Efecto teorico:} se reduce costo constante por instruccion y se evita parte del overhead de hashing en el camino critico.
+
+\subsection{5) Bandera de compilacion}
+\textbf{Antes:} \texttt{-O0}.\\
+\textbf{Despues:} \texttt{-O2}.
+
+\textbf{Efecto teorico:} mejor inlining, mejor seleccion de instrucciones y reduccion de overhead en codigo repetitivo del loop de emulacion.
+
+\section{Ejemplos Visuales}
+
+\subsection{Visual 1: Pipeline de ejecucion}
+\begin{center}
+\begin{tikzpicture}[node distance=7mm,>=Latex,font=\small]
+\tikzstyle{box}=[draw,rounded corners,minimum width=3.4cm,minimum height=7mm,align=center]
+\tikzstyle{arrow}=[->,thick]
+
+\node[box,fill=red!8] (a1) {Antes:\\decode};
+\node[box,fill=red!8,right=of a1] (a2) {exec};
+\node[box,fill=red!8,right=of a2] (a3) {printf masivo};
+\node[box,fill=red!8,right=of a3] (a4) {render por cada sw};
+
+\draw[arrow] (a1) -- (a2);
+\draw[arrow] (a2) -- (a3);
+\draw[arrow] (a3) -- (a4);
+
+\node[box,fill=green!10,below=14mm of a1] (d1) {Despues:\\decode};
+\node[box,fill=green!10,right=of d1] (d2) {exec};
+\node[box,fill=green!10,right=of d2] (d3) {log opcional (\texttt{--trace})};
+\node[box,fill=green!10,right=of d3] (d4) {render batch por FPS};
+
+\draw[arrow] (d1) -- (d2);
+\draw[arrow] (d2) -- (d3);
+\draw[arrow] (d3) -- (d4);
+\end{tikzpicture}
+\end{center}
+
+\subsection{Visual 2: Costo relativo por componente (escala conceptual)}
+\begin{center}
+\begin{tikzpicture}[x=0.06cm,y=0.55cm,font=\small]
+% Ejes
+\draw[->] (0,0) -- (105,0) node[right] {costo relativo};
+
+% Etiquetas
+\node[left] at (0,1) {Antes};
+\node[left] at (0,3) {Despues};
+
+% Antes: logs + hash colision + render
+\filldraw[fill=red!40,draw=red!70!black] (0,0.6) rectangle (45,1.4);
+\filldraw[fill=orange!60,draw=orange!80!black] (45,0.6) rectangle (75,1.4);
+\filldraw[fill=blue!35,draw=blue!70!black] (75,0.6) rectangle (100,1.4);
+
+% Despues: mismos componentes comprimidos
+\filldraw[fill=red!40,draw=red!70!black] (0,2.6) rectangle (8,3.4);
+\filldraw[fill=orange!60,draw=orange!80!black] (8,2.6) rectangle (24,3.4);
+\filldraw[fill=blue!35,draw=blue!70!black] (24,2.6) rectangle (46,3.4);
+
+% Leyenda
+\draw[fill=red!40,draw=red!70!black] (2,4.4) rectangle (5,4.9);
+\node[right] at (5.5,4.65) {logs / I/O consola};
+\draw[fill=orange!60,draw=orange!80!black] (38,4.4) rectangle (41,4.9);
+\node[right] at (41.5,4.65) {lookup de datos/registros};
+\draw[fill=blue!35,draw=blue!70!black] (72,4.4) rectangle (75,4.9);
+\node[right] at (75.5,4.65) {render SDL};
+\end{tikzpicture}
+\end{center}
+
+\textit{Nota:} esta grafica es explicativa (no benchmark absoluto). Sirve para visualizar reduccion de costo dominante tras los cambios estructurales.
+
+\subsection{Visual 3: Ejemplo numerico simple de renders}
+Suponga 120 escrituras a framebuffer durante una rafaga corta:
+\[
+\text{Antes: } 120 \times 2048 = 245{,}760 \text{ celdas renderizadas}
+\]
+\[
+\text{Despues (60 FPS): } 1 \times 2048 = 2{,}048 \text{ celdas en ese intervalo}
+\]
+La relacion de trabajo de render en el ejemplo es:
+\[
+\frac{245{,}760}{2{,}048} = 120\times
+\]
+
+\section{Tabla Comparativa}
+\begin{center}
+\begin{tabular}{@{}p{0.29\linewidth}p{0.33\linewidth}p{0.33\linewidth}@{}}
+\toprule
+\textbf{Componente} & \textbf{Antes} & \textbf{Despues} \\
+\midrule
+Logs de ejecucion & Siempre activos en hot path & Opcionales con \texttt{--trace} \\
+Hash de datos & 1 bucket, colision total & 4096 buckets, dispersion real \\
+Hash con direcciones negativas & Riesgo de indice no estable & Normalizado con cast unsigned \\
+Render de pantalla & Trigger inmediato por \texttt{sw} & Batch por dirty flag + FPS \\
+Lookup de registros/instrucciones & Hash + strcmp repetido & Acceso directo por indice binario \\
+Compilacion & \texttt{-O0} & \texttt{-O2} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Comandos Recomendados}
+\begin{lstlisting}[style=cstyle]
+make clean
+make Build
+./build/salida --game pong --fps 120
+./build/salida --game bomberman --fps 120
+\end{lstlisting}
+
+Para diagnostico detallado:
+\begin{lstlisting}[style=cstyle]
+./build/salida --game pong --trace
+\end{lstlisting}
+
+\section{Limitaciones y Siguiente Paso}
+Las optimizaciones aplicadas reducen costo por instruccion y costo de render, pero quedan warnings heredados del codigo base (firmas \texttt{int} sin retorno consistente, conversiones y un caso de shift signado). Una fase posterior puede enfocarse en:
+\begin{itemize}[leftmargin=*]
+    \item saneamiento de warnings y UB,
+    \item micro-optimizacion de decode (evitar \texttt{strncpy}/\texttt{strtol} repetidos por instruccion),
+    \item benchmark formal con contador de instrucciones por segundo.
+\end{itemize}
+
+\section{Conclusion}
+El cuello de botella principal no era una sola linea, sino la suma de tres rutas calientes: I/O de consola, colisiones de hash en memoria de datos y renderizacion excesiva. El estado final pasa a un pipeline mas estable y mas eficiente: \textbf{menos trabajo por instruccion, menos trabajo por frame y mejor escalabilidad para juegos como Pong y Bomberman.}
+
+\end{document}
+
