@@ -1,0 +1,197 @@
+\documentclass[11pt,letterpaper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish]{babel}
+\usepackage{geometry}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{hyperref}
+\usepackage{booktabs}
+\usepackage{enumitem}
+
+\geometry{margin=1in}
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    urlcolor=blue,
+    citecolor=blue
+}
+
+\lstdefinestyle{cstyle}{
+    language=C,
+    basicstyle=\ttfamily\small,
+    keywordstyle=\color{blue},
+    commentstyle=\color{teal!70!black},
+    stringstyle=\color{purple!70!black},
+    numbers=left,
+    numberstyle=\tiny\color{gray},
+    stepnumber=1,
+    numbersep=8pt,
+    showstringspaces=false,
+    breaklines=true,
+    frame=single,
+    tabsize=4
+}
+
+\title{Analisis Tecnico del Sistema de Pintado\\Emulador RISC-V (Antes y Despues)}
+\author{Proyecto \texttt{emulador-risc-v}}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\section{Objetivo}
+Este documento explica, de forma tecnica y paso a paso, el problema de render observado en el juego Pong y la solucion aplicada. Se describe:
+\begin{itemize}[leftmargin=*]
+    \item el comportamiento \textbf{antes} del cambio,
+    \item el modelo \textbf{teorico} de framebuffer,
+    \item el comportamiento \textbf{despues} del cambio,
+    \item ejemplos concretos y su implicacion computacional.
+\end{itemize}
+
+\section{Modelo Teorico del Display}
+El display del emulador representa una matriz de:
+\[
+W = 64,\quad H = 32,\quad N = W \cdot H = 2048
+\]
+
+Definimos un framebuffer lineal:
+\[
+F : \{0,\dots,2047\} \rightarrow \mathbb{Z}
+\]
+donde cada entrada contiene un color decimal RGB de 24 bits.
+
+\subsection{Mapeo indice-coordenada}
+Para un indice lineal \(i\):
+\[
+x = i \bmod 64,\qquad y = \left\lfloor \frac{i}{64} \right\rfloor
+\]
+y, en sentido inverso:
+\[
+i = y\cdot 64 + x
+\]
+
+\subsection{Semantica esperada de memoria de video}
+\begin{itemize}[leftmargin=*]
+    \item \texttt{sw}: escribe color en \(F[i]\)
+    \item \texttt{lw}: lee color desde \(F[i]\)
+\end{itemize}
+
+Esta semantica debe ser \textbf{simetrica}: la ruta de lectura no debe dibujar y la ruta de escritura no debe reinterpretar direcciones como colores.
+
+\section{Estado Antes (Pipeline Incremental)}
+El flujo original mezclaba logica de memoria y dibujo inmediato por pixel:
+\begin{itemize}[leftmargin=*]
+    \item se pintaba en eventos puntuales de \texttt{sw},
+    \item se reutilizaban variables globales intermedias (\texttt{saved\_pc}, \texttt{saved\_register}, coordenadas),
+    \item en cierta ruta de \texttt{lw} se llego a usar un valor de direccion como si fuera color.
+\end{itemize}
+
+\subsection{Problemas observados}
+\begin{enumerate}[leftmargin=*]
+    \item \textbf{Sobrescritura visual}: un color ``pisaba'' otro por depender de estado intermedio.
+    \item \textbf{Huecos negros}: pixeles esperados quedaban en negro por actualizaciones parciales o color incorrecto.
+    \item \textbf{Inestabilidad}: existia un desborde de buffer en \texttt{instruction\_s} (\texttt{imm[14]} fuera de rango), que podia terminar en \texttt{abort} bajo macOS.
+\end{enumerate}
+
+\section{Estado Despues (Render por Framebuffer Completo)}
+Se aplico una estrategia mas robusta:
+\begin{itemize}[leftmargin=*]
+    \item \texttt{sw} actualiza \texttt{colores\_guardados[i]}.
+    \item \texttt{lw} solo retorna \texttt{colores\_guardados[i]}.
+    \item \texttt{updateGraphics} ya no pinta un pixel aislado; redibuja \textbf{todo} el framebuffer en cada actualizacion.
+\end{itemize}
+
+\subsection{Idea clave}
+En lugar de ``pintar segun evento'', se renderiza siempre ``segun estado actual'':
+\[
+\text{Frame} = \text{Render}(F)
+\]
+Esto elimina dependencias fragiles de estado temporal.
+
+\section{Comparacion Antes vs Despues}
+\begin{center}
+\begin{tabular}{@{}p{0.25\linewidth}p{0.33\linewidth}p{0.33\linewidth}@{}}
+\toprule
+\textbf{Aspecto} & \textbf{Antes} & \textbf{Despues} \\
+\midrule
+Unidad de pintado & Pixel puntual por evento & Framebuffer completo \\
+Dependencia de estado temporal & Alta & Baja \\
+Lectura de video (\texttt{lw}) & Mezclada con dibujo en rutas especiales & Solo lectura de color \\
+Consistencia visual & Sensible a orden de eventos & Determinista por estado de \(F\) \\
+Complejidad por update & \(O(1)\) aprox. & \(O(N)\), con \(N=2048\) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Ejemplos}
+\subsection{Ejemplo 1: Escritura de color}
+Suponga:
+\[
+i = 130,\quad color = 0xFFAA00
+\]
+Con la estrategia actual:
+\begin{enumerate}[leftmargin=*]
+    \item \texttt{sw} guarda \texttt{F[130] = 0xFFAA00}.
+    \item \texttt{updateGraphics} redibuja toda la grilla.
+    \item El pixel en \((x,y)=(2,2)\) aparece con color correcto.
+\end{enumerate}
+
+\subsection{Ejemplo 2: Lectura de color}
+Para \texttt{lw} en indice \(i=130\):
+\[
+\texttt{rd} \leftarrow F[130]
+\]
+No se ejecuta dibujo en la ruta de lectura.
+
+\subsection{Ejemplo 3: Camara lenta para depuracion}
+Se agrego un retardo configurable por render:
+\begin{itemize}[leftmargin=*]
+    \item \texttt{--slow} equivale a \texttt{--render-delay-ms 30}
+    \item \texttt{--render-delay-ms 80} permite inspeccion visual cuadro a cuadro
+\end{itemize}
+
+\section{Complejidad y Trade-off}
+\subsection{Costo temporal}
+El redibujado completo tiene costo:
+\[
+T_{\text{frame}} = O(N),\quad N=2048
+\]
+Para este tamano de pantalla, el costo es bajo y aceptable en depuracion y ejecucion normal.
+
+\subsection{Beneficio}
+Se gana robustez:
+\begin{itemize}[leftmargin=*]
+    \item menos errores por sincronizacion de estado temporal,
+    \item comportamiento visual reproducible,
+    \item semantica clara entre lectura y escritura de memoria de video.
+\end{itemize}
+
+\section{Comandos de Verificacion}
+\begin{lstlisting}[style=cstyle]
+make clean
+make Build
+./salida --game pong
+\end{lstlisting}
+
+Modo lento:
+\begin{lstlisting}[style=cstyle]
+./salida --game pong --render-delay-ms 80
+\end{lstlisting}
+
+\section{Notas sobre Warnings Actuales}
+Persisten warnings heredados del codigo base (firmas de funciones, conversiones y UB historico). No todos afectan el bug visual, pero se recomienda una etapa posterior de saneamiento:
+\begin{itemize}[leftmargin=*]
+    \item normalizar funciones \texttt{int} sin \texttt{return},
+    \item corregir sign-extension en \texttt{auipc},
+    \item revisar conversiones con direcciones canonicas de E/S.
+\end{itemize}
+
+\section{Conclusion}
+La solucion adoptada cambia la estrategia de render de incremental-event driven a state-driven framebuffer redraw. Teoricamente, esto reduce errores de coherencia visual y en la practica elimina la mayor parte de artefactos asociados a sobrescrituras y huecos por estado intermedio inconsistente.
+
+\end{document}
+

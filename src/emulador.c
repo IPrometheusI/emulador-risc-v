@@ -1,6 +1,12 @@
 #include <stdio.h>
 #include <stdlib.h>
+#if __has_include(<SDL2/SDL.h>)
 #include <SDL2/SDL.h>
+#elif __has_include(<SDL.h>)
+#include <SDL.h>
+#else
+#error "SDL2 headers not found"
+#endif
 #include <string.h>
 #include <limits.h>
 #include <unistd.h>
@@ -14,6 +20,117 @@
 
 void updateGraphics(SDL_Renderer *renderer, int x, int y, int color);
 int bbman = 0;
+static const char *selected_text_file = "assets/games/pong/text.bin";
+static const char *selected_data_file = "assets/games/pong/data.bin";
+static int render_delay_ms = 0;
+
+static void printUsage(const char *program_name) {
+    fprintf(stderr,
+        "Uso: %s [--game pong|bomberman] [--text archivo] [--data archivo] [--render-delay-ms n] [--slow]\n"
+        "  --game pong         Usa assets/games/pong/text.bin y assets/games/pong/data.bin\n"
+        "  --game bomberman    Usa assets/games/bomberman/text.bin y assets/games/bomberman/data.bin\n"
+        "  --text archivo      Sobrescribe el archivo .text a cargar\n"
+        "  --data archivo      Sobrescribe el archivo .data a cargar\n"
+        "  --render-delay-ms n Retrasa cada pintado n milisegundos\n"
+        "  --slow              Atajo para --render-delay-ms 30\n"
+        "  --help              Muestra esta ayuda\n",
+        program_name);
+}
+
+static bool parseArguments(int argc, char **argv) {
+    for (int i = 1; i < argc; ++i) {
+        if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) {
+            printUsage(argv[0]);
+            return false;
+        }
+
+        if (strcmp(argv[i], "--game") == 0) {
+            if (i + 1 >= argc) {
+                fprintf(stderr, "Falta el valor para --game\n");
+                return false;
+            }
+
+            ++i;
+            if (strcmp(argv[i], "pong") == 0) {
+                bbman = 0;
+                selected_text_file = "assets/games/pong/text.bin";
+                selected_data_file = "assets/games/pong/data.bin";
+                continue;
+            }
+
+            if (strcmp(argv[i], "bomberman") == 0 || strcmp(argv[i], "bbman") == 0) {
+                bbman = 1;
+                selected_text_file = "assets/games/bomberman/text.bin";
+                selected_data_file = "assets/games/bomberman/data.bin";
+                continue;
+            }
+
+            fprintf(stderr, "Juego no soportado: %s\n", argv[i]);
+            return false;
+        }
+
+        if (strcmp(argv[i], "--text") == 0) {
+            if (i + 1 >= argc) {
+                fprintf(stderr, "Falta el valor para --text\n");
+                return false;
+            }
+
+            selected_text_file = argv[++i];
+            continue;
+        }
+
+        if (strcmp(argv[i], "--data") == 0) {
+            if (i + 1 >= argc) {
+                fprintf(stderr, "Falta el valor para --data\n");
+                return false;
+            }
+
+            selected_data_file = argv[++i];
+            continue;
+        }
+
+        if (strcmp(argv[i], "--render-delay-ms") == 0) {
+            if (i + 1 >= argc) {
+                fprintf(stderr, "Falta el valor para --render-delay-ms\n");
+                return false;
+            }
+
+            char *endptr = NULL;
+            long parsed = strtol(argv[++i], &endptr, 10);
+            if (endptr == argv[i] || *endptr != '\0' || parsed < 0 || parsed > 1000) {
+                fprintf(stderr, "Valor invalido para --render-delay-ms: %s (usa 0..1000)\n", argv[i]);
+                return false;
+            }
+
+            render_delay_ms = (int)parsed;
+            continue;
+        }
+
+        if (strcmp(argv[i], "--slow") == 0) {
+            render_delay_ms = 30;
+            continue;
+        }
+
+        fprintf(stderr, "Argumento no reconocido: %s\n", argv[i]);
+        return false;
+    }
+
+    return true;
+}
+
+static bool validateSelectedFiles(void) {
+    if (access(selected_text_file, R_OK) != 0) {
+        fprintf(stderr, "No se puede leer el archivo .text seleccionado: %s\n", selected_text_file);
+        return false;
+    }
+
+    if (access(selected_data_file, R_OK) != 0) {
+        fprintf(stderr, "No se puede leer el archivo .data seleccionado: %s\n", selected_data_file);
+        return false;
+    }
+
+    return true;
+}
 
 
 //codigo sdl 
@@ -23,6 +140,7 @@ int bbman = 0;
 #define CELL_SIZE 20  // Tamaño de cada celda
 #define WIDTH_MATRIX 64
 #define HEIGHT_MATRIX 32
+#define FRAMEBUFFER_SIZE (GRID_WIDTH * GRID_HEIGHT)
 //fin sdl
 
 
@@ -484,15 +602,10 @@ int leerData(char data[MAX_DATA][MAX_DATA_LENGTH]) {
     FILE *archivo;
     int num_data = 0;
 
-    if(bbman) archivo = fopen("bbman_data.txt", "r");
-
-    else     archivo = fopen("data_bin.txt", "r");
-
-
-
+    archivo = fopen(selected_data_file, "r");
 
     if (archivo == NULL) {
-        fprintf(stderr, "Error al abrir el archivo.\n");
+        fprintf(stderr, "Error al abrir el archivo de datos: %s\n", selected_data_file);
         return -1;
     }
 
@@ -520,17 +633,11 @@ int leerArchivo(char lineas[MAX_LINES][MAX_LINE_LENGTH]) {
     int num_lineas = 0;
 
     // Abre el archivo en modo lectura
-
-    if (bbman) archivo = fopen("bbman_bin.txt", "r");
-    else       archivo = fopen("txt_bin.txt", "r");
-
-    //archivo = fopen("bbman_bin.txt", "r");
-
-
+    archivo = fopen(selected_text_file, "r");
 
     // Verifica si el archivo se abrió correctamente
     if (archivo == NULL) {
-        fprintf(stderr, "Error al abrir el archivo.\n");
+        fprintf(stderr, "Error al abrir el archivo de instrucciones: %s\n", selected_text_file);
         return -1;
     }
 
@@ -1262,21 +1369,14 @@ void lw (char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_
                 return;
             } 
 
-            else if((saved_pc)-PC == 0 && strcmp(saved_register, data_rs1->mnemonic) == 0) { 
-                printf("Se pinta en: %d\n", data_rs1->value);
-                color_gp = data_rs1->value;
-                updateGraphics(renderer, coord_x, coord_y, color_gp); 
-
-            }
-
             else {
-                //printf("Dirección de memoria no válida y rs1 no es sp\n");
-                if(llave_diccionario > 2047){
+                // Lectura de framebuffer por índice directo (0..2047).
+                int framebuffer_index = llave_diccionario;
+                if (framebuffer_index < 0 || framebuffer_index >= FRAMEBUFFER_SIZE) {
                     return;
                 }
-                else data_rd->value = colores_guardados[data_rs1->value];
-
-
+                data_rd->value = colores_guardados[framebuffer_index];
+                return;
             }
 
 
@@ -1476,24 +1576,16 @@ void sw(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
         else {
             printf("rs2(%s){%d} <- rs1(%s){%d}\n", data_rs2->mnemonic, data_rs2->value, data_rs1->mnemonic, data_rs1->value);
 
-            if(data_rs1->value > 2047){
-                return;
-            }
-
-            if((saved_pc + 4)- PC == 0 && strcmp(saved_register, data_rs1->mnemonic) == 0) { 
+            int framebuffer_index = effective_address;
+            if (framebuffer_index >= 0 && framebuffer_index < FRAMEBUFFER_SIZE) {
                 color_gp = data_rs2->value;
-                colores_guardados[data_rs1->value] = color_gp;
-                updateGraphics(renderer, coord_x, coord_y, color_gp);  // Ejemplo: Pintar en (10, 10)
-
-
-            }
-
-            else {
-                data_rs1->value = data_rs2->value;
-
+                colores_guardados[framebuffer_index] = color_gp;
+                updateGraphics(renderer, 0, 0, 0);
                 return;
-
             }
+
+            data_rs1->value = data_rs2->value;
+            return;
         }
     } 
 
@@ -1778,7 +1870,7 @@ void instruction_i(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Di
 void instruction_s(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *registerTable, char *nemonico, DiccionarioData *dataTable){
     char rs2[6];
     char rs1[6];
-    char imm[14];
+    char imm[13];
         
         // Copia los últimos 7 caracteres de la línea en la variable opcode
         strncpy(rs2, lineas[numero_linea] + 7, 5);
@@ -1791,7 +1883,7 @@ void instruction_s(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Di
         imm[7] = '\0';
         
         strncpy(imm + 7, lineas[numero_linea] + 20, 5);
-        imm[14] = '\0';  // Asegura el carácter nulo al final
+        imm[12] = '\0';  // 12 bits + terminador nulo
         
         
         
@@ -2120,6 +2212,10 @@ int initSDL(SDL_Window **window, SDL_Renderer **renderer) {
 
     *renderer = SDL_CreateRenderer(*window, -1, SDL_RENDERER_ACCELERATED);
     if (*renderer == NULL) {
+        *renderer = SDL_CreateRenderer(*window, -1, SDL_RENDERER_SOFTWARE);
+    }
+
+    if (*renderer == NULL) {
         printf("Renderer could not be created! SDL Error: %s\n", SDL_GetError());
         SDL_DestroyWindow(*window);
         SDL_Quit();
@@ -2150,18 +2246,34 @@ void paintPixel(SDL_Renderer *renderer, int x, int y, int colorDecimal) {
     SDL_RenderFillRect(renderer, &pixelRect);
 }
 
+static void renderFramebuffer(SDL_Renderer *renderer) {
+    SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+    SDL_RenderClear(renderer);
+
+    for (int i = 0; i < FRAMEBUFFER_SIZE; ++i) {
+        int color = colores_guardados[i];
+        if (color == 0) {
+            continue;
+        }
+
+        int x = i % GRID_WIDTH;
+        int y = i / GRID_WIDTH;
+        paintPixel(renderer, x, y, color);
+    }
+
+    SDL_RenderPresent(renderer);
+}
+
 
 void updateGraphics(SDL_Renderer *renderer, int x, int y, int color) {
-    // Limpiar el renderizador
-    SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255); // Fondo negro
-    //SDL_RenderClear(renderer);
+    (void)x;
+    (void)y;
+    (void)color;
+    renderFramebuffer(renderer);
 
-    // Dibujar en el renderizador
-    //drawGrid(renderer);
-    paintPixel(renderer, x, y, color); // Pintar el pixel en la posición (x, y) dinámica
-
-    // Presentar los cambios
-    SDL_RenderPresent(renderer);
+    if (render_delay_ms > 0) {
+        SDL_Delay((Uint32)render_delay_ms);
+    }
 }
 
 
@@ -2183,7 +2295,14 @@ void handleSDLEvents(bool *quit, DiccionarioData *diccionario_data, InstructionD
 
 
 
-int main() {
+int main(int argc, char **argv) {
+    if (!parseArguments(argc, argv)) {
+        return 1;
+    }
+
+    if (!validateSelectedFiles()) {
+        return 1;
+    }
 
      if (initSDL(&window, &renderer) != 0) {
         return 1;
