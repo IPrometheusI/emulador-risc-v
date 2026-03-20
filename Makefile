@@ -2,7 +2,7 @@
 B_DIR=build
 
 # Archivos
-S_FILES=src/emulador.c
+S_FILES=src/main.c src/cpu.c src/decode.c src/memory.c src/io_sdl.c
 
 # Salida
 EXEC=$(B_DIR)/salida
@@ -17,7 +17,7 @@ CC_SDL=$(shell sdl2-config --cflags --libs)
 # Objetivos primarios
 .PHONY: all Build build_run clean
 
-all: build_run
+all: Build
 
 Build:
 	@mkdir -p $(B_DIR)

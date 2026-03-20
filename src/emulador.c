@@ -13,6 +13,7 @@
 #include <stdbool.h>
 #include <time.h>
 #include <stdarg.h>
+#include <stdint.h>
 
 //gcc -g -o a.out emulador.c -lSDL2 -lm
 //valgrind ./a.out
@@ -26,9 +27,229 @@ static const char *selected_text_file = "assets/games/pong/text.bin";
 static const char *selected_data_file = "assets/games/pong/data.bin";
 static int render_delay_ms = 0;
 static bool trace_enabled = false;
+static bool stats_enabled = false;
 static Uint32 render_interval_ms = 16;
 static Uint32 last_render_ticks = 0;
 static bool framebuffer_dirty = true;
+
+typedef struct {
+    bool enabled;
+    SDL_Window *window;
+    int num_lines;
+    Uint64 *pc_hits;
+    Uint64 start_counter;
+    Uint64 last_report_counter;
+    double perf_frequency;
+    Uint64 total_instructions;
+    Uint64 interval_instructions;
+    Uint64 total_frames;
+    Uint64 interval_frames;
+    Uint64 total_branches;
+    Uint64 total_branches_taken;
+    Uint64 interval_branches;
+    Uint64 interval_branches_taken;
+    double total_render_ms;
+    double interval_render_ms;
+    double max_render_ms;
+    Uint64 total_render_samples;
+    Uint64 interval_render_samples;
+} RuntimeStats;
+
+static RuntimeStats runtime_stats = {0};
+
+static void statsInit(bool enabled, int num_lines, SDL_Window *window) {
+    memset(&runtime_stats, 0, sizeof(runtime_stats));
+    runtime_stats.enabled = enabled;
+    if (!enabled) {
+        return;
+    }
+
+    runtime_stats.window = window;
+    runtime_stats.num_lines = num_lines;
+    runtime_stats.perf_frequency = (double)SDL_GetPerformanceFrequency();
+    runtime_stats.start_counter = SDL_GetPerformanceCounter();
+    runtime_stats.last_report_counter = runtime_stats.start_counter;
+    runtime_stats.pc_hits = (Uint64 *)calloc((size_t)num_lines, sizeof(Uint64));
+    if (runtime_stats.pc_hits == NULL) {
+        fprintf(stderr, "No se pudieron reservar contadores para hotspots en --stats.\n");
+    }
+}
+
+static void statsShutdown(void) {
+    free(runtime_stats.pc_hits);
+    runtime_stats.pc_hits = NULL;
+}
+
+static void statsRecordInstruction(int line_index) {
+    if (!runtime_stats.enabled) {
+        return;
+    }
+
+    runtime_stats.total_instructions++;
+    runtime_stats.interval_instructions++;
+    if (runtime_stats.pc_hits != NULL && line_index >= 0 && line_index < runtime_stats.num_lines) {
+        runtime_stats.pc_hits[line_index]++;
+    }
+}
+
+static void statsRecordBranch(bool taken) {
+    if (!runtime_stats.enabled) {
+        return;
+    }
+
+    runtime_stats.total_branches++;
+    runtime_stats.interval_branches++;
+    if (taken) {
+        runtime_stats.total_branches_taken++;
+        runtime_stats.interval_branches_taken++;
+    }
+}
+
+static void statsRecordRender(double render_ms) {
+    if (!runtime_stats.enabled) {
+        return;
+    }
+
+    runtime_stats.total_frames++;
+    runtime_stats.interval_frames++;
+    runtime_stats.total_render_samples++;
+    runtime_stats.interval_render_samples++;
+    runtime_stats.total_render_ms += render_ms;
+    runtime_stats.interval_render_ms += render_ms;
+    if (render_ms > runtime_stats.max_render_ms) {
+        runtime_stats.max_render_ms = render_ms;
+    }
+}
+
+static void statsFormatHotspots(char *buffer, size_t buffer_size) {
+    int top_indices[3] = {-1, -1, -1};
+    Uint64 top_hits[3] = {0, 0, 0};
+
+    if (runtime_stats.pc_hits == NULL || runtime_stats.num_lines <= 0) {
+        snprintf(buffer, buffer_size, "sin datos");
+        return;
+    }
+
+    for (int i = 0; i < runtime_stats.num_lines; ++i) {
+        Uint64 hits = runtime_stats.pc_hits[i];
+        if (hits == 0) {
+            continue;
+        }
+
+        for (int slot = 0; slot < 3; ++slot) {
+            if (hits > top_hits[slot]) {
+                for (int shift = 2; shift > slot; --shift) {
+                    top_hits[shift] = top_hits[shift - 1];
+                    top_indices[shift] = top_indices[shift - 1];
+                }
+                top_hits[slot] = hits;
+                top_indices[slot] = i;
+                break;
+            }
+        }
+    }
+
+    if (top_indices[0] < 0) {
+        snprintf(buffer, buffer_size, "sin datos");
+        return;
+    }
+
+    size_t used = 0;
+    for (int slot = 0; slot < 3; ++slot) {
+        if (top_indices[slot] < 0) {
+            continue;
+        }
+
+        int pc_value = 4194304 + (top_indices[slot] * 4);
+        int written = snprintf(
+            buffer + used,
+            (used < buffer_size) ? (buffer_size - used) : 0,
+            "%s0x%08X=%llu",
+            (used == 0) ? "" : " | ",
+            pc_value,
+            (unsigned long long)top_hits[slot]);
+
+        if (written <= 0) {
+            break;
+        }
+
+        used += (size_t)written;
+        if (used >= buffer_size) {
+            break;
+        }
+    }
+}
+
+static void statsMaybeReport(bool force) {
+    if (!runtime_stats.enabled) {
+        return;
+    }
+
+    Uint64 now = SDL_GetPerformanceCounter();
+    double elapsed_seconds = (double)(now - runtime_stats.last_report_counter) / runtime_stats.perf_frequency;
+
+    if (!force && elapsed_seconds < 1.0) {
+        return;
+    }
+
+    if (elapsed_seconds <= 0.0) {
+        elapsed_seconds = 0.000001;
+    }
+
+    if (!force && runtime_stats.interval_instructions == 0 && runtime_stats.interval_frames == 0) {
+        runtime_stats.last_report_counter = now;
+        return;
+    }
+
+    double ips = (double)runtime_stats.interval_instructions / elapsed_seconds;
+    double fps = (double)runtime_stats.interval_frames / elapsed_seconds;
+
+    double branch_taken_pct = 0.0;
+    if (runtime_stats.total_branches > 0) {
+        branch_taken_pct = ((double)runtime_stats.total_branches_taken * 100.0) / (double)runtime_stats.total_branches;
+    }
+
+    double avg_render_ms = 0.0;
+    if (runtime_stats.interval_render_samples > 0) {
+        avg_render_ms = runtime_stats.interval_render_ms / (double)runtime_stats.interval_render_samples;
+    }
+
+    char hotspots[256];
+    statsFormatHotspots(hotspots, sizeof(hotspots));
+
+    fprintf(stdout,
+            "[stats] IPS: %.0f | FPS: %.1f | Branches tomados: %.2f%% (%llu/%llu) | "
+            "Latencia render avg/max: %.3f/%.3f ms | Hotspots: %s\n",
+            ips,
+            fps,
+            branch_taken_pct,
+            (unsigned long long)runtime_stats.total_branches_taken,
+            (unsigned long long)runtime_stats.total_branches,
+            avg_render_ms,
+            runtime_stats.max_render_ms,
+            hotspots);
+    fflush(stdout);
+
+    if (runtime_stats.window != NULL) {
+        char title[256];
+        snprintf(title,
+                 sizeof(title),
+                 "Emulador | IPS %.0f | FPS %.1f | BR %.1f%% | R %.2fms",
+                 ips,
+                 fps,
+                 branch_taken_pct,
+                 avg_render_ms);
+        SDL_SetWindowTitle(runtime_stats.window, title);
+    }
+
+    runtime_stats.interval_instructions = 0;
+    runtime_stats.interval_frames = 0;
+    runtime_stats.interval_branches = 0;
+    runtime_stats.interval_branches_taken = 0;
+    runtime_stats.interval_render_samples = 0;
+    runtime_stats.interval_render_ms = 0.0;
+    runtime_stats.last_report_counter = now;
+}
 
 static int tracePrintf(const char *fmt, ...) {
     if (!trace_enabled) {
@@ -46,13 +267,14 @@ static int tracePrintf(const char *fmt, ...) {
 
 static void printUsage(const char *program_name) {
     fprintf(stderr,
-        "Uso: %s [--game pong|bomberman] [--text archivo] [--data archivo] [--fps n] [--trace] [--render-delay-ms n] [--slow]\n"
+        "Uso: %s [--game pong|bomberman] [--text archivo] [--data archivo] [--fps n] [--trace] [--stats] [--render-delay-ms n] [--slow]\n"
         "  --game pong         Usa assets/games/pong/text.bin y assets/games/pong/data.bin\n"
         "  --game bomberman    Usa assets/games/bomberman/text.bin y assets/games/bomberman/data.bin\n"
         "  --text archivo      Sobrescribe el archivo .text a cargar\n"
         "  --data archivo      Sobrescribe el archivo .data a cargar\n"
         "  --fps n             Limita el render a n FPS (0 = sin limite, por defecto 60)\n"
         "  --trace             Habilita logs detallados de ejecucion (mas lento)\n"
+        "  --stats             Muestra metricas en tiempo real (IPS/FPS/branches/render/hotspots)\n"
         "  --render-delay-ms n Retrasa cada pintado n milisegundos\n"
         "  --slow              Atajo para --render-delay-ms 30\n"
         "  --help              Muestra esta ayuda\n",
@@ -113,6 +335,11 @@ static bool parseArguments(int argc, char **argv) {
 
         if (strcmp(argv[i], "--trace") == 0) {
             trace_enabled = true;
+            continue;
+        }
+
+        if (strcmp(argv[i], "--stats") == 0) {
+            stats_enabled = true;
             continue;
         }
 
@@ -407,6 +634,31 @@ unsigned int index = hashRegister(identificador_binario, table->size);
         node = node->next;
     }
     return NULL;  // Indica que no se encontró la clave
+}
+
+static int32_t readRegisterSigned(Estructura_register *reg) {
+    if (reg == NULL) {
+        return 0;
+    }
+    if (strcmp(reg->mnemonic, "zero") == 0) {
+        return 0;
+    }
+    return (int32_t)reg->value;
+}
+
+static uint32_t readRegisterUnsigned(Estructura_register *reg) {
+    return (uint32_t)readRegisterSigned(reg);
+}
+
+static void writeRegisterValue(Estructura_register *reg, int32_t value) {
+    if (reg == NULL) {
+        return;
+    }
+    if (strcmp(reg->mnemonic, "zero") == 0) {
+        reg->value = 0;
+        return;
+    }
+    reg->value = value;
 }
 
 // Liberar memoria de la tabla hash
@@ -903,7 +1155,7 @@ void sub(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_
 }
 
 
-int jal(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table){
+void jal(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table){
 
     char rd[6];  // Array para rd
     char imm[21];  // Array para el valor inmediato, 20 bits + 1 para el carácter nulo
@@ -962,15 +1214,13 @@ int jal(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
 
         PC = result;
 
-        //return PC;  // Devuelve el nuevo valor de PC
-
     } else {
         // Si el registro rd no se encuentra, informar el error
         printf("Registro no encontrado: %s\n", rd);
     }
 }
 
-int lui(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table){
+void lui(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table){
     char rd[6];
     char imm[21]; // Espacio para 20 bits más el carácter nulo
 
@@ -1016,7 +1266,7 @@ int lui(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
 
 }
 
-int auipc(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table){
+void auipc(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table){
 
     char rd[6];
     char imm[21]; // Espacio para 20 bits más el carácter nulo
@@ -1080,7 +1330,7 @@ int auipc(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario
 
 
 
-int beq(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table, 
+bool beq(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table, 
     char *rs1, 
     char *rs2, 
     int imm_value){
@@ -1107,24 +1357,26 @@ int beq(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
 
             PC = PC + imm_value; 
             printf("El valor de PC despues del beq es: %d\n", PC);
+            return true;
 
 
         } else {
             printf("El valor de rs1[%s](%d) != rs2[%s](%d)\n",data_rs1->mnemonic,rs1_value,data_rs2->mnemonic, rs2_value);
             PC = PC + 4;
+            return false;
 
         }
     } else {
         // Si alguno de los registros no se encuentra, informar el error
         if (!data_rs1) printf("Registro no encontrado: %s\n", rs1);
         if (!data_rs2) printf("Registro no encontrado: %s\n", rs2);
-        return -1; // Retorno un valor de error cuando no se encuentran los registros
+        return false;
     }
 }
 
 
 
-int bge (char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table, 
+bool bge (char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table, 
     char *rs1, 
     char *rs2, 
     int imm_value){
@@ -1153,23 +1405,22 @@ int bge (char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_
             printf("El valor de PC despues del bge es: %d\n", PC);
 
 
-            //IMPORTANTE ese *2, debido a que estamos usando numero de linea en vez de direccion HEX
-            return PC;
+            return true;
         } else {
             PC = PC + 4;
 
-            return PC;
+            return false;
         }
     } else {
         // Si alguno de los registros no se encuentra, informar el error
         if (!data_rs1) printf("Registro no encontrado: %s\n", rs1);
         if (!data_rs2) printf("Registro no encontrado: %s\n", rs2);
-        return -1; // Retorno un valor de error cuando no se encuentran los registros
+        return false;
     }
 }
 
 
-int blt(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table, 
+bool blt(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table, 
     char *rs1, 
     char *rs2, 
     int imm_value){
@@ -1204,16 +1455,18 @@ int blt(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
 
             PC = PC + imm_value; 
             printf("El valor de PC despues del blt es: %d\n", PC);
+            return true;
 
         } else {
             PC = PC + 4;
+            return false;
 
         }
     } else {
         // Si alguno de los registros no se encuentra, informar el error
         if (!data_rs1) printf("Registro no encontrado: %s\n", rs1);
         if (!data_rs2) printf("Registro no encontrado: %s\n", rs2);
-        return -1; // Retorno un valor de error cuando no se encuentran los registros
+        return false;
     }
 
 
@@ -1221,7 +1474,7 @@ int blt(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
 
 
 
-int bne (char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table, 
+bool bne (char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table, 
     char *rs1, 
     char *rs2, 
     int imm_value){
@@ -1264,18 +1517,69 @@ int bne (char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_
             printf("El valor de PC despues del bne es: %d\n", PC);
 
 
-            //IMPORTANTE ese *2, debido a que estamos usando numero de linea en vez de direccion HEX
-            return PC;
+            return true;
         } else {
             PC = PC + 4;
 
-            return PC;
+            return false;
         }
     } else {
         // Si alguno de los registros no se encuentra, informar el error
         if (!data_rs1) printf("Registro no encontrado: %s\n", rs1);
         if (!data_rs2) printf("Registro no encontrado: %s\n", rs2);
-        return -1; // Retorno un valor de error cuando no se encuentran los registros
+        return false;
+    }
+}
+
+void bltu(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table,
+    char *rs1,
+    char *rs2,
+    int imm_value) {
+    (void)lineas;
+    (void)numero_linea;
+
+    Estructura_register *data_rs1 = find_register(table, rs1);
+    Estructura_register *data_rs2 = find_register(table, rs2);
+    if (data_rs1 == NULL || data_rs2 == NULL) {
+        if (!data_rs1) printf("Registro no encontrado: %s\n", rs1);
+        if (!data_rs2) printf("Registro no encontrado: %s\n", rs2);
+        return;
+    }
+
+    uint32_t rs1_value = readRegisterUnsigned(data_rs1);
+    uint32_t rs2_value = readRegisterUnsigned(data_rs2);
+    printf("La instruccion es: bltu %s,%s,%d\n", data_rs1->mnemonic, data_rs2->mnemonic, imm_value);
+
+    if (rs1_value < rs2_value) {
+        PC = PC + imm_value;
+    } else {
+        PC = PC + 4;
+    }
+}
+
+void bgeu(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *table,
+    char *rs1,
+    char *rs2,
+    int imm_value) {
+    (void)lineas;
+    (void)numero_linea;
+
+    Estructura_register *data_rs1 = find_register(table, rs1);
+    Estructura_register *data_rs2 = find_register(table, rs2);
+    if (data_rs1 == NULL || data_rs2 == NULL) {
+        if (!data_rs1) printf("Registro no encontrado: %s\n", rs1);
+        if (!data_rs2) printf("Registro no encontrado: %s\n", rs2);
+        return;
+    }
+
+    uint32_t rs1_value = readRegisterUnsigned(data_rs1);
+    uint32_t rs2_value = readRegisterUnsigned(data_rs2);
+    printf("La instruccion es: bgeu %s,%s,%d\n", data_rs1->mnemonic, data_rs2->mnemonic, imm_value);
+
+    if (rs1_value >= rs2_value) {
+        PC = PC + imm_value;
+    } else {
+        PC = PC + 4;
     }
 }
 
@@ -1925,87 +2229,218 @@ void instruction_r(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Di
     char rs2[6];
     char rs1[6];
     char rd[6];
-    
+    char func3[4];
+    char funct7[8];
+    (void)nemonico;
 
-    //xor, sll
     strncpy(rs2, lineas[numero_linea] + 7, 5);
     rs2[5] = '\0';
     strncpy(rs1, lineas[numero_linea] + 12, 5);
     rs1[5] = '\0';
     strncpy(rd, lineas[numero_linea] + 20, 5);
     rd[5] = '\0';
-    
+    strncpy(func3, lineas[numero_linea] + 17, 3);
+    func3[3] = '\0';
+    strncpy(funct7, lineas[numero_linea], 7);
+    funct7[7] = '\0';
 
-    if (strcmp(nemonico, "xor") == 0){
-        xor(lineas, numero_linea, registerTable, rs2, rs1, rd);
-        PC = PC + 4;
+    Estructura_register *data_rs1 = find_register(registerTable, rs1);
+    Estructura_register *data_rs2 = find_register(registerTable, rs2);
+    Estructura_register *data_rd = find_register(registerTable, rd);
+    if (data_rs1 == NULL || data_rs2 == NULL || data_rd == NULL) {
+        if (!data_rs1) printf("Registro no encontrado: %s\n", rs1);
+        if (!data_rs2) printf("Registro no encontrado: %s\n", rs2);
+        if (!data_rd) printf("Registro no encontrado: %s\n", rd);
+        exit(-1);
     }
 
-    else if (strcmp(nemonico, "sll") == 0){
-        sll(lineas, numero_linea, registerTable, rs2, rs1, rd);
-        PC = PC + 4;
+    int32_t rs1_signed = readRegisterSigned(data_rs1);
+    int32_t rs2_signed = readRegisterSigned(data_rs2);
+    uint32_t rs1_unsigned = readRegisterUnsigned(data_rs1);
+    uint32_t rs2_unsigned = readRegisterUnsigned(data_rs2);
+    int32_t result = 0;
+    bool valid = true;
 
+    if (strcmp(func3, "000") == 0) {
+        if (strcmp(funct7, "0100000") == 0) {
+            result = rs1_signed - rs2_signed;
+            printf("La instruccion es: sub\n");
+        } else if (strcmp(funct7, "0000000") == 0) {
+            result = rs1_signed + rs2_signed;
+            printf("La instruccion es: add\n");
+        } else {
+            valid = false;
+        }
+    } else if (strcmp(func3, "001") == 0) {
+        result = (int32_t)(rs1_unsigned << (rs2_unsigned & 0x1F));
+        printf("La instruccion es: sll\n");
+    } else if (strcmp(func3, "010") == 0) {
+        result = (rs1_signed < rs2_signed) ? 1 : 0;
+        printf("La instruccion es: slt\n");
+    } else if (strcmp(func3, "011") == 0) {
+        result = (rs1_unsigned < rs2_unsigned) ? 1 : 0;
+        printf("La instruccion es: sltu\n");
+    } else if (strcmp(func3, "100") == 0) {
+        result = rs1_signed ^ rs2_signed;
+        printf("La instruccion es: xor\n");
+    } else if (strcmp(func3, "101") == 0) {
+        if (strcmp(funct7, "0100000") == 0) {
+            result = rs1_signed >> (rs2_unsigned & 0x1F);
+            printf("La instruccion es: sra\n");
+        } else if (strcmp(funct7, "0000000") == 0) {
+            result = (int32_t)(rs1_unsigned >> (rs2_unsigned & 0x1F));
+            printf("La instruccion es: srl\n");
+        } else {
+            valid = false;
+        }
+    } else if (strcmp(func3, "110") == 0) {
+        result = rs1_signed | rs2_signed;
+        printf("La instruccion es: or\n");
+    } else if (strcmp(func3, "111") == 0) {
+        result = rs1_signed & rs2_signed;
+        printf("La instruccion es: and\n");
+    } else {
+        valid = false;
     }
 
+    if (!valid) {
+        printf("R-type no soportada. funct7=%s func3=%s\n", funct7, func3);
+        exit(-1);
+    }
 
+    writeRegisterValue(data_rd, result);
+    PC = PC + 4;
 }
 
 void instruction_i(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *registerTable, char *nemonico, DiccionarioData *dataTable){
     char rs1[6];
     char imm[13];
     char rd[6];
+    char funct7[8];
+    char shamt_bits[6];
 
-    
-        
-        // Copia los últimos 7 caracteres de la línea en la variable opcode
-        strncpy(imm, lineas[numero_linea] + 0, 12);
-        imm[12] = '\0';
-        
-        strncpy(rs1, lineas[numero_linea] + 12, 5);
-        rs1[5] = '\0';
-        
-        strncpy(rd, lineas[numero_linea] + 20, 5);
-        rd[5] = '\0';
-        
-        imm[12] = '\0';  // Asegura el carácter nulo al final
-                
-        
-        long immediate = strtol(imm, NULL, 2);
-        if (imm[0] == '1') {
-            immediate -= (1L << 12);  // Extiende el signo a 12 bits
+    strncpy(imm, lineas[numero_linea], 12);
+    imm[12] = '\0';
+    strncpy(rs1, lineas[numero_linea] + 12, 5);
+    rs1[5] = '\0';
+    strncpy(rd, lineas[numero_linea] + 20, 5);
+    rd[5] = '\0';
+    strncpy(funct7, lineas[numero_linea], 7);
+    funct7[7] = '\0';
+    strncpy(shamt_bits, lineas[numero_linea] + 7, 5);
+    shamt_bits[5] = '\0';
+
+    long immediate = strtol(imm, NULL, 2);
+    if (imm[0] == '1') {
+        immediate -= (1L << 12);
+    }
+    int shamt = (int)strtol(shamt_bits, NULL, 2);
+
+    if (strcmp(nemonico, "xori") == 0){
+        xori(lineas, numero_linea, registerTable, rs1, rd, (int)immediate);
+        PC = PC + 4;
+        return;
+    }
+
+    if(strcmp(nemonico, "addi") == 0){
+        addi(lineas, numero_linea, registerTable, rs1, rd, (int)immediate);
+        PC = PC + 4;
+        return;
+    }
+
+    if (strcmp(nemonico, "ori") == 0 || strcmp(nemonico, "andi") == 0 ||
+        strcmp(nemonico, "slti") == 0 || strcmp(nemonico, "sltiu") == 0) {
+        Estructura_register *data_rs1 = find_register(registerTable, rs1);
+        Estructura_register *data_rd = find_register(registerTable, rd);
+        if (data_rs1 == NULL || data_rd == NULL) {
+            printf("Error: Registro no encontrado en I-type extendida.\n");
+            exit(-1);
         }
 
-        if (strcmp(nemonico, "xori") == 0){
-            xori(lineas, numero_linea, registerTable, rs1, rd, immediate);
-            PC = PC + 4;
+        int32_t rs1_signed = readRegisterSigned(data_rs1);
+        uint32_t rs1_unsigned = readRegisterUnsigned(data_rs1);
+        int32_t result = 0;
 
+        if (strcmp(nemonico, "ori") == 0) {
+            result = rs1_signed | (int32_t)immediate;
+        } else if (strcmp(nemonico, "andi") == 0) {
+            result = rs1_signed & (int32_t)immediate;
+        } else if (strcmp(nemonico, "slti") == 0) {
+            result = (rs1_signed < (int32_t)immediate) ? 1 : 0;
+        } else {
+            result = (rs1_unsigned < (uint32_t)((int32_t)immediate)) ? 1 : 0;
         }
 
-        else if(strcmp(nemonico, "addi") == 0){
-            addi(lineas, numero_linea, registerTable, rs1, rd, immediate);
-            PC = PC + 4;
+        writeRegisterValue(data_rd, result);
+        PC = PC + 4;
+        return;
+    }
 
+    if(strcmp(nemonico, "lw") == 0 || strcmp(nemonico, "lb") == 0 ||
+       strcmp(nemonico, "lh") == 0 || strcmp(nemonico, "lbu") == 0 ||
+       strcmp(nemonico, "lhu") == 0){
+        lw(lineas, numero_linea, registerTable, rs1, rd, (int)immediate, dataTable);
+        Estructura_register *data_rd = find_register(registerTable, rd);
+        if (data_rd == NULL) {
+            printf("Error: Registro destino no encontrado para load.\n");
+            exit(-1);
         }
 
-
-        else if(strcmp(nemonico, "lw") == 0){
-            lw(lineas, numero_linea, registerTable, rs1, rd, immediate, dataTable);
-            PC = PC + 4;
-
+        if (strcmp(nemonico, "lb") == 0) {
+            writeRegisterValue(data_rd, (int8_t)(data_rd->value & 0xFF));
+        } else if (strcmp(nemonico, "lh") == 0) {
+            writeRegisterValue(data_rd, (int16_t)(data_rd->value & 0xFFFF));
+        } else if (strcmp(nemonico, "lbu") == 0) {
+            writeRegisterValue(data_rd, (int32_t)((uint8_t)(data_rd->value & 0xFF)));
+        } else if (strcmp(nemonico, "lhu") == 0) {
+            writeRegisterValue(data_rd, (int32_t)((uint16_t)(data_rd->value & 0xFFFF)));
         }
 
-        else if(strcmp(nemonico, "jalr") == 0){
-            jalr(lineas, numero_linea, registerTable, rs1, rd, immediate);
+        PC = PC + 4;
+        return;
+    }
 
+    if(strcmp(nemonico, "jalr") == 0){
+        jalr(lineas, numero_linea, registerTable, rs1, rd, (int)immediate);
+        return;
+    }
+
+    if (strcmp(nemonico,"slli") == 0){
+        slli(lineas, numero_linea, registerTable, rs1, rd, shamt);
+        PC = PC + 4;
+        return;
+    }
+
+    if (strcmp(nemonico, "srai") == 0 || strcmp(nemonico, "srli") == 0) {
+        Estructura_register *data_rs1 = find_register(registerTable, rs1);
+        Estructura_register *data_rd = find_register(registerTable, rd);
+        if (data_rs1 == NULL || data_rd == NULL) {
+            printf("Error: Registro no encontrado en shift inmediato.\n");
+            exit(-1);
         }
 
-        else if (strcmp(nemonico,"slli") == 0){
-            slli(lineas, numero_linea, registerTable, rs1, rd, immediate);
-            PC = PC + 4;
+        uint32_t rs1_unsigned = readRegisterUnsigned(data_rs1);
+        int32_t rs1_signed = readRegisterSigned(data_rs1);
+        int32_t result = 0;
 
+        if (strcmp(funct7, "0100000") == 0) {
+            result = rs1_signed >> (shamt & 0x1F);
+        } else {
+            result = (int32_t)(rs1_unsigned >> (shamt & 0x1F));
         }
-        
-        
+
+        writeRegisterValue(data_rd, result);
+        PC = PC + 4;
+        return;
+    }
+
+    if (strcmp(nemonico, "fence") == 0 || strcmp(nemonico, "fence.i") == 0) {
+        PC = PC + 4;
+        return;
+    }
+
+    printf("I-type no soportada: %s\n", nemonico);
+    exit(-1);
 }
 
 void instruction_s(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_registros *registerTable, char *nemonico, DiccionarioData *dataTable){
@@ -2042,10 +2477,32 @@ void instruction_s(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Di
 
         if (strcmp(nemonico,"sw") == 0){
             sw(lineas, numero_linea, registerTable, rs1, rs2, immediate, dataTable);
-                    PC = PC + 4;
-
+            PC = PC + 4;
+            return;
         }
 
+        if (strcmp(nemonico, "sb") == 0 || strcmp(nemonico, "sh") == 0) {
+            Estructura_register *data_rs2 = find_register(registerTable, rs2);
+            if (data_rs2 == NULL) {
+                printf("Registro no encontrado: %s\n", rs2);
+                exit(-1);
+            }
+
+            int original_value = data_rs2->value;
+            if (strcmp(nemonico, "sb") == 0) {
+                data_rs2->value = original_value & 0xFF;
+            } else {
+                data_rs2->value = original_value & 0xFFFF;
+            }
+
+            sw(lineas, numero_linea, registerTable, rs1, rs2, immediate, dataTable);
+            data_rs2->value = original_value;
+            PC = PC + 4;
+            return;
+        }
+
+        printf("S-type no soportada: %s\n", nemonico);
+        exit(-1);
 
 }
 
@@ -2054,6 +2511,7 @@ void instruction_sb(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, D
     char rs2[6];
     char rs1[6];
     char imm[13]; 
+    bool branch_taken = false;
 
         //beq, bge, blt, bne
 
@@ -2081,31 +2539,39 @@ void instruction_sb(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, D
         }
 
 
+        int old_pc = PC;
+
         if (strcmp(nemonico, "beq") == 0){
             beq(lineas, numero_linea, registerTable, rs1, rs2, immediate);
-
         }
 
         else if (strcmp(nemonico, "bge") == 0){
             bge(lineas, numero_linea, registerTable, rs1, rs2, immediate);
-
         }
 
         else if (strcmp(nemonico, "blt") == 0){
             blt(lineas, numero_linea, registerTable, rs1, rs2, immediate);
-            
         }
 
         else if (strcmp(nemonico, "bne") == 0){
             bne(lineas, numero_linea, registerTable, rs1, rs2, immediate);
-            
+        }
+
+        else if (strcmp(nemonico, "bltu") == 0){
+            bltu(lineas, numero_linea, registerTable, rs1, rs2, immediate);
+        }
+
+        else if (strcmp(nemonico, "bgeu") == 0){
+            bgeu(lineas, numero_linea, registerTable, rs1, rs2, immediate);
         }
 
         else {
             printf("Mnemónico no reconocido: '%s'\n", nemonico);  // Diagnóstico para mnemónicos no reconocidos
             exit(-1);
-
         }
+
+        branch_taken = (PC != old_pc + 4);
+        statsRecordBranch(branch_taken);
 
     
 }
@@ -2130,6 +2596,8 @@ void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH], int num_lineas, Instruct
         if (i < 0 || i >= num_lineas) {
             break;
         }
+
+        statsRecordInstruction(i);
 
         printf("\n\n#########################################################################################\n");
 
@@ -2250,25 +2718,9 @@ void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH], int num_lineas, Instruct
             jal(lineas, i, registerTable); // Aquí 0 es el número de línea
             i = (PC-text_init)/4-1;
 
-        } else if (strcmp(opcode, "0110011") == 0 && strcmp(func3, "100") != 0 &&  strcmp(func3, "001") != 0) {
-            // Distinguir entre 'add' y 'sub' basado en funct7
-            if (strcmp(funct7, "0000000") == 0) {
-                add(lineas, i, registerTable, coordTable); // Aquí 0 es el número de línea
-                PC = PC + 4;
-
-                i = (PC-text_init)/4-1;
-
-
-            } else if (strcmp(funct7, "0100000") == 0) {
-                sub(lineas, i, registerTable); // Aquí 0 es el número de línea
-                PC = PC + 4;
-
-                i = (PC-text_init)/4-1;
-
-
-            } else {
-                printf("Operación no reconocida para opcode 0110011 con funct7: %s\n\n", funct7);
-            }
+        } else if (strcmp(opcode, "0110011") == 0) {
+            instruction_r(lineas, i, registerTable, "r");
+            i = (PC-text_init)/4-1;
         } else {
             //printf("Opcode desconocido. Buscando en tabla...\n");
             // Buscar en la tabla hash con la cadena obtenida
@@ -2326,9 +2778,11 @@ void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH], int num_lineas, Instruct
         }
 
         maybeRenderFramebuffer(renderer, false);
+        statsMaybeReport(false);
     }
 
     maybeRenderFramebuffer(renderer, true);
+    statsMaybeReport(true);
 }
 
 
@@ -2384,6 +2838,8 @@ void paintPixel(SDL_Renderer *renderer, int x, int y, int colorDecimal) {
 }
 
 static void renderFramebuffer(SDL_Renderer *renderer) {
+    Uint64 render_start_counter = SDL_GetPerformanceCounter();
+
     SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
     SDL_RenderClear(renderer);
 
@@ -2399,6 +2855,10 @@ static void renderFramebuffer(SDL_Renderer *renderer) {
     }
 
     SDL_RenderPresent(renderer);
+
+    Uint64 render_end_counter = SDL_GetPerformanceCounter();
+    double render_ms = ((double)(render_end_counter - render_start_counter) * 1000.0) / (double)SDL_GetPerformanceFrequency();
+    statsRecordRender(render_ms);
 }
 
 static void maybeRenderFramebuffer(SDL_Renderer *renderer, bool force) {
@@ -2475,6 +2935,8 @@ int main(int argc, char **argv) {
         return 1;  // Error al leer el archivo
     }
 
+    statsInit(stats_enabled, num_lineas, window);
+
 
     // Crear un diccionario
     DiccionarioData *diccionario_data = createHashTable_data(4096);
@@ -2520,6 +2982,7 @@ int main(int argc, char **argv) {
     freeHashTable_data(diccionario_data);
 
     liberarDiccionarioCoordenadas(diccionario_coordenadas);
+    statsShutdown();
 
 
 

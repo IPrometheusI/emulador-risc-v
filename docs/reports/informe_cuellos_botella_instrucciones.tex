@@ -12,7 +12,9 @@
 \usepackage{booktabs}
 \usepackage{enumitem}
 \usepackage{tikz}
-\usetikzlibrary{arrows.meta,positioning}
+\usepackage{etoolbox}
+\usetikzlibrary{arrows.meta,positioning,babel}
+\AtBeginEnvironment{tikzpicture}{\shorthandoff{<>.}}
 
 \geometry{margin=1in}
 \hypersetup{
@@ -67,7 +69,7 @@ Cambios relevantes incorporados:
 
 \section{Antes vs Despues por Cuello de Botella}
 
-\subsection{1) I/O de consola dentro del hot path}
+\subsection{I/O de consola dentro del hot path}
 \textbf{Antes:} se imprimia informacion en casi cada instruccion y subrutina (\texttt{addi}, \texttt{lw}, \texttt{sw}, branches, etc).\\
 \textbf{Despues:} los logs quedan desactivados por defecto y solo se habilitan con \texttt{--trace}.
 
@@ -88,7 +90,7 @@ T_{\text{instr}} = T_{\text{decode}} + T_{\text{exec}} + T_{\text{log}}
 \]
 Con \texttt{--trace} desactivado, \(T_{\text{log}}\) se vuelve cercano a cero.
 
-\subsection{2) Tabla de datos con colision total}
+\subsection{Tabla de datos con colision total}
 \textbf{Antes:} \texttt{createHashTable\_data(1)} forzaba que todas las direcciones compartieran el mismo bucket.\\
 \textbf{Despues:} \texttt{createHashTable\_data(4096)} reduce longitud de cadenas de colision de forma drastica.
 
@@ -112,7 +114,7 @@ unsigned int hashData(int direccion, int tableSize) {
 \text{Costo medio de } find\_data \approx O(1) \text{ (despues)} \quad \text{vs} \quad O(n) \text{ (antes)}
 \]
 
-\subsection{3) Render por escritura de memoria de video}
+\subsection{Render por escritura de memoria de video}
 \textbf{Antes:} cada \texttt{sw} a framebuffer disparaba render completo inmediato.\\
 \textbf{Despues:} \texttt{sw} solo marca ``dirty'' y el render se realiza por lotes en \texttt{validator} con control por tiempo.
 
@@ -136,7 +138,7 @@ static void maybeRenderFramebuffer(..., bool force) {
 \]
 En practica, esto recorta un gran volumen de trabajo de SDL en escenas con muchas escrituras.
 
-\subsection{4) Lookup hash+strcmp repetido para registros e instrucciones}
+\subsection{Lookup hash+strcmp repetido para registros e instrucciones}
 \textbf{Antes:} cada acceso hacia hash + recorrido + \texttt{strcmp}.\\
 \textbf{Despues:} cache directa indexada por bits:
 \begin{itemize}[leftmargin=*]
@@ -146,7 +148,7 @@ En practica, esto recorta un gran volumen de trabajo de SDL en escenas con mucha
 
 \textbf{Efecto teorico:} se reduce costo constante por instruccion y se evita parte del overhead de hashing en el camino critico.
 
-\subsection{5) Bandera de compilacion}
+\subsection{Bandera de compilacion}
 \textbf{Antes:} \texttt{-O0}.\\
 \textbf{Despues:} \texttt{-O2}.
 
@@ -266,4 +268,3 @@ Las optimizaciones aplicadas reducen costo por instruccion y costo de render, pe
 El cuello de botella principal no era una sola linea, sino la suma de tres rutas calientes: I/O de consola, colisiones de hash en memoria de datos y renderizacion excesiva. El estado final pasa a un pipeline mas estable y mas eficiente: \textbf{menos trabajo por instruccion, menos trabajo por frame y mejor escalabilidad para juegos como Pong y Bomberman.}
 
 \end{document}
-

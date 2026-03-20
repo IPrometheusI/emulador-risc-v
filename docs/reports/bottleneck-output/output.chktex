@@ -1,0 +1,10 @@
+informe_cuellos_botella_instrucciones.tex:70:14: Error: `}' expected, found `)'. \subsection{1) I/O de consola dentro del hot path}  
+informe_cuellos_botella_instrucciones.tex:70:50: Error: Solo `}' found. \subsection{1) I/O de consola dentro del hot path}  
+informe_cuellos_botella_instrucciones.tex:91:14: Error: `}' expected, found `)'. \subsection{2) Tabla de datos con colision total}  
+informe_cuellos_botella_instrucciones.tex:91:49: Error: Solo `}' found. \subsection{2) Tabla de datos con colision total}  
+informe_cuellos_botella_instrucciones.tex:115:14: Error: `}' expected, found `)'. \subsection{3) Render por escritura de memoria de video}  
+informe_cuellos_botella_instrucciones.tex:115:56: Error: Solo `}' found. \subsection{3) Render por escritura de memoria de video}  
+informe_cuellos_botella_instrucciones.tex:139:14: Error: `}' expected, found `)'. \subsection{4) Lookup hash+strcmp repetido para registros e instrucciones}  
+informe_cuellos_botella_instrucciones.tex:139:74: Error: Solo `}' found. \subsection{4) Lookup hash+strcmp repetido para registros e instrucciones}  
+informe_cuellos_botella_instrucciones.tex:149:14: Error: `}' expected, found `)'. \subsection{5) Bandera de compilacion}  
+informe_cuellos_botella_instrucciones.tex:149:38: Error: Solo `}' found. \subsection{5) Bandera de compilacion}  
