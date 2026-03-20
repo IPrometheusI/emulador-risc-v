@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      COMPAT_MAX_INSTRUCTIONS: "4000"
+      PERF_INSTRUCTIONS: "15000"
+      PERF_MIN_IPS: "10000"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsdl2-dev ripgrep
+
+      - name: Build
+        run: make Build
+
+      - name: Unit tests
+        run: make test-unit
+
+      - name: Compatibility regression
+        run: make test-compat
+
+      - name: Performance regression
+        run: make test-perf

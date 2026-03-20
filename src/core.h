@@ -28,16 +28,33 @@
 
 #define SCREEN_WIDTH 64
 #define SCREEN_HEIGHT 32
+#define STACK_ADDRESS_TOP 0x7FFFFFF0U
 
 #define MAX_LINE_LENGTH 100
 #define MAX_LINES 10000
-#define text_init 4194304
+#define DEFAULT_TEXT_INIT 4194304
 
 #define MAX_DATA_LENGTH 100
 #define MAX_DATA 10000
-#define data_init_dir 268500992
+#define DEFAULT_DATA_INIT_DIR 268500992
+
+#define text_init DEFAULT_TEXT_INIT
+#define data_init_dir DEFAULT_DATA_INIT_DIR
 
 #define OPCODE_FUNC3_LENGTH 11
+#define MMIO_KEYBOARD_BASE (-65536)
+#define MMIO_KEYBOARD_STATUS_OFFSET 0
+#define MMIO_KEYBOARD_DATA_OFFSET 4
+#define MMIO_FRAMEBUFFER_BASE 0
+#define MMIO_FRAMEBUFFER_SIZE FRAMEBUFFER_SIZE
+#define COLOR_BUFFER_CAPACITY 5000
+
+typedef enum {
+    DIFFTEST_BACKEND_NONE = 0,
+    DIFFTEST_BACKEND_CANONICAL = 1,
+    DIFFTEST_BACKEND_SPIKE = 2,
+    DIFFTEST_BACKEND_QEMU = 3
+} DifftestBackend;
 
 extern const int AMPLITUDE;
 extern const int FREQUENCY;
@@ -51,12 +68,34 @@ extern const char *selected_data_file;
 extern int render_delay_ms;
 extern bool trace_enabled;
 extern bool stats_enabled;
+extern bool edu_pipeline_enabled;
+extern long max_instructions;
+extern bool riscv_test_mode;
+extern int riscv_test_result;
 extern Uint32 render_interval_ms;
 extern Uint32 last_render_ticks;
 extern bool framebuffer_dirty;
 
 extern int PC;
 extern int create_data;
+extern int text_base_addr;
+extern int text_entry_addr;
+extern int data_base_addr;
+extern int data_limit_addr;
+extern int heap_base_addr;
+extern int heap_limit_addr;
+extern bool stack_overflow_detected;
+extern bool emulator_halt_requested;
+
+#define DEBUG_ADDRESS_CAPACITY 128
+extern int debug_breakpoints[DEBUG_ADDRESS_CAPACITY];
+extern int debug_breakpoint_count;
+extern int debug_watchpoints[DEBUG_ADDRESS_CAPACITY];
+extern int debug_watchpoint_count;
+extern bool debug_diff_enabled;
+extern bool debug_dump_registers;
+extern bool debug_halt_on_breakpoint;
+extern bool debug_halt_on_watchpoint;
 
 extern SDL_Window *window;
 extern SDL_Renderer *renderer;
@@ -71,13 +110,16 @@ extern int color_gp;
 extern int pressed_key;
 extern int KEY_STATUS_ADDRESS;
 
+typedef struct MMIODevice MMIODevice;
+typedef struct MMIOBus MMIOBus;
+
 #define SP_LIST_CAPACITY 65536
 extern int sp_list[SP_LIST_CAPACITY];
 extern int sp_pointer;
 extern int last_ra;
 extern int neg_counter;
 
-extern int colores_guardados[5000];
+extern int colores_guardados[COLOR_BUFFER_CAPACITY];
 
 typedef struct {
     int x;
@@ -153,6 +195,22 @@ typedef struct {
     int size;
 } DiccionarioData;
 
+typedef bool (*MMIOReadHandler)(MMIODevice *device, int address, int *out_value);
+typedef bool (*MMIOWriteHandler)(MMIODevice *device, int address, int value);
+typedef void (*MMIODestroyHandler)(MMIODevice *device);
+
+struct MMIODevice {
+    const char *name;
+    int base_address;
+    int size;
+    void *context;
+    MMIOReadHandler read;
+    MMIOWriteHandler write;
+    MMIODestroyHandler destroy;
+};
+
+extern MMIOBus *mmio_bus;
+
 int tracePrintf(const char *fmt, ...);
 #define printf(...) tracePrintf(__VA_ARGS__)
 
@@ -165,6 +223,18 @@ void statsRecordRender(double render_ms);
 void statsRecordStackPointer(int current_sp_counter);
 void statsRecordStackAccess(bool is_write, int stack_index);
 void statsMaybeReport(bool force);
+void statsPushCallFrame(int call_pc, int target_pc, int return_pc);
+void statsPopCallFrame(int return_target_pc);
+
+bool parseDifftestBackend(const char *name, DifftestBackend *out_backend);
+bool difftestInitialize(DifftestBackend backend, const char *reference_path, const char *local_trace_path, bool compare_registers);
+bool difftestCheckBoundaryStep(uint64_t step_index, int pc, Diccionario_registros *registerTable);
+void difftestFinalize(void);
+void difftestShutdown(void);
+bool difftestHasDiverged(void);
+
+bool saveEmulatorSnapshot(const char *path, Diccionario_registros *registerTable, DiccionarioData *dataTable);
+bool loadEmulatorSnapshot(const char *path, Diccionario_registros *registerTable, DiccionarioData *dataTable);
 
 // decode.c
 unsigned int hashRegister(char *identificador_binario, int tableSize);
@@ -197,6 +267,27 @@ estructura_data *find_data(DiccionarioData *table, int direccion);
 void freeHashTable_data(DiccionarioData *table);
 int leerData(char data[MAX_DATA][MAX_DATA_LENGTH]);
 int leerArchivo(char lineas[MAX_LINES][MAX_LINE_LENGTH]);
+bool loadElfProgram(const char *elf_path,
+                    char lineas[MAX_LINES][MAX_LINE_LENGTH],
+                    int *out_num_lineas,
+                    DiccionarioData *data_table,
+                    char *error_buffer,
+                    size_t error_buffer_size);
+void resetProgramMetadata(void);
+void setProgramLayout(int text_base, int text_limit, int data_base, int data_limit, int entry_point);
+const char *lookupSymbolName(uint32_t address, uint32_t *symbol_base);
+void emitLoadedSymbols(void);
+
+// mmio.c
+MMIOBus *mmioCreateBus(void);
+void mmioDestroyBus(MMIOBus *bus);
+MMIODevice *mmioCreateDevice(const char *name, int base_address, int size, void *context, MMIOReadHandler read_handler, MMIOWriteHandler write_handler, MMIODestroyHandler destroy_handler);
+bool mmioRegisterDevice(MMIOBus *bus, MMIODevice *device);
+bool mmioRead32(MMIOBus *bus, int address, int *out_value);
+bool mmioWrite32(MMIOBus *bus, int address, int value);
+MMIODevice *mmioCreateKeyboardDevice(int base_address);
+MMIODevice *mmioCreateFramebufferDevice(int base_address, int *framebuffer, int framebuffer_size);
+bool mmioKeyboardSetState(MMIOBus *bus, int base_address, int pressed_key_value, int key_status_value);
 
 // io_sdl.c
 int initSDL(SDL_Window **out_window, SDL_Renderer **out_renderer);

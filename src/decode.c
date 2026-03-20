@@ -310,6 +310,10 @@ void instruction_r(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Di
 
     }
 
+    else {
+        PC = PC + 4;
+    }
+
 
 }
 
@@ -367,6 +371,10 @@ void instruction_i(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Di
             PC = PC + 4;
 
         }
+
+        else {
+            PC = PC + 4;
+        }
         
         
 }
@@ -407,6 +415,10 @@ void instruction_s(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Di
             sw(lineas, numero_linea, registerTable, rs1, rs2, immediate, dataTable);
                     PC = PC + 4;
 
+        }
+
+        else {
+            PC = PC + 4;
         }
 
 
@@ -465,9 +477,19 @@ void instruction_sb(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, D
             
         }
 
+        else if (strcmp(nemonico, "bltu") == 0){
+            bltu(lineas, numero_linea, registerTable, rs1, rs2, immediate);
+            branch_taken = (PC != (text_base_addr + ((numero_linea + 1) * 4)));
+        }
+
+        else if (strcmp(nemonico, "bgeu") == 0){
+            bgeu(lineas, numero_linea, registerTable, rs1, rs2, immediate);
+            branch_taken = (PC != (text_base_addr + ((numero_linea + 1) * 4)));
+        }
+
         else {
             printf("Mnemónico no reconocido: '%s'\n", nemonico);  // Diagnóstico para mnemónicos no reconocidos
-            exit(-1);
+            PC = PC + 4;
 
         }
 

@@ -1,0 +1,449 @@
+\documentclass[11pt,letterpaper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish]{babel}
+\usepackage{geometry}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{hyperref}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{tikz}
+\usepackage{etoolbox}
+\usetikzlibrary{arrows.meta,positioning,calc,babel}
+\AtBeginEnvironment{tikzpicture}{\shorthandoff{<>.}}
+
+\geometry{margin=1in}
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    urlcolor=blue,
+    citecolor=blue
+}
+
+\lstdefinestyle{bashstyle}{
+    basicstyle=\ttfamily\small,
+    keywordstyle=\color{blue!70!black},
+    commentstyle=\color{teal!70!black},
+    stringstyle=\color{orange!70!black},
+    numbers=left,
+    numberstyle=\tiny\color{gray},
+    stepnumber=1,
+    numbersep=8pt,
+    showstringspaces=false,
+    breaklines=true,
+    frame=single,
+    tabsize=2
+}
+
+\title{Informe Integral de Mejoras del Emulador RISC-V\\De prototipo funcional a plataforma robusta}
+\author{Proyecto \texttt{emulador-risc-v}}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\section{Objetivo de este documento}
+Este informe explica, de forma \textbf{sencilla pero profunda}, las mejoras realizadas en el emulador RISC-V. Esta pensado para personas no expertas que quieren entender:
+\begin{itemize}[leftmargin=*]
+    \item que problema resolvio cada mejora,
+    \item como funciona a nivel practico,
+    \item por que mejora calidad, depuracion y confianza.
+\end{itemize}
+
+\section{Resumen ejecutivo (2 minutos)}
+La evolucion puede resumirse asi:
+\begin{enumerate}[leftmargin=*]
+    \item primero se priorizo \textbf{correctitud} (conformance RV32I),
+    \item luego se agrego \textbf{observabilidad real} (debugger, mapa de memoria, pipeline educativo, perfilado por ventanas),
+    \item finalmente se fortalecio la \textbf{reproducibilidad} y la \textbf{automatizacion} (difftest, snapshots, CI con regresiones).
+\end{enumerate}
+
+\begin{center}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.23\linewidth}>{\raggedright\arraybackslash}p{0.35\linewidth}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Bloque} & \textbf{Antes} & \textbf{Despues} \\
+\midrule
+Correctitud ISA & Se podia ejecutar, pero faltaba validacion sistematica & Conformance RV32I con \texttt{riscv-tests} y cierre de gaps de instrucciones/semantica \\
+Depuracion & Logs puntuales y analisis manual costoso & Breakpoints, watchpoints, diff de registros/memoria y paso controlado de ejecucion \\
+Carga de programas & Flujo centrado en \texttt{.bin} & Carga ELF con secciones y simbolos para ver funciones/labels \\
+Memoria/stack & Visibilidad limitada del estado interno & Mapa vivo \texttt{text/data/heap/stack}, stack frames y deteccion de overflow \\
+Confiabilidad de comparacion & Requiere inspeccion manual de trazas & Differential testing automatico contra referencias Spike/QEMU \\
+Reproducibilidad & Bugs intermitentes dificiles de repetir & Snapshot completo CPU+memoria+IO para reconstruir ejecucion exacta \\
+Rendimiento observable & Solo resumen final acumulado & Perfilado por ventanas temporales con distribucion de formatos/clases de instrucciones \\
+Docencia & Pipeline opaco para principiantes & Modo educativo IF/ID/EX/MEM/WB con hazards y stalls \\
+Perifericos & Integraciones ad-hoc y acopladas & Arquitectura MMIO modular por plugins/dispositivos registrables \\
+Automatizacion & Calidad dependia de pruebas manuales & CI con pruebas unitarias, compatibilidad y regresion de performance \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\section{Vista global de la arquitectura}
+\begin{center}
+\begin{tikzpicture}[node distance=7mm and 8mm,>=Latex,font=\small]
+\tikzstyle{box}=[draw,rounded corners,align=center,minimum height=8mm,minimum width=28mm]
+\tikzstyle{arrow}=[->,thick]
+
+\node[box,fill=cyan!10] (in) {Entrada\\\texttt{.bin/.elf}};
+\node[box,fill=cyan!10,right=of in] (loader) {Loader\\\texttt{text/data/symbols}};
+\node[box,fill=green!12,right=of loader] (core) {Core CPU\\RV32I};
+\node[box,fill=yellow!15,below=of core] (debug) {Debugger\\break/watch/diff};
+\node[box,fill=orange!16,left=of debug] (mmio) {MMIO bus\\plugins};
+\node[box,fill=purple!12,right=of debug] (stats) {Stats + Pipeline\\educativo};
+\node[box,fill=red!10,below=of debug] (qa) {Difftest + Snapshot\\+ CI};
+
+\draw[arrow] (in) -- (loader);
+\draw[arrow] (loader) -- (core);
+\draw[arrow] (core) -- (debug);
+\draw[arrow] (core) -- (stats);
+\draw[arrow] (core) -- (mmio);
+\draw[arrow] (debug) -- (qa);
+\draw[arrow] (stats) -- (qa);
+\draw[arrow] (mmio) -- (qa);
+\end{tikzpicture}
+\end{center}
+
+\noindent
+La idea central es simple: \textbf{correr bien}, \textbf{entender bien lo que pasa}, y \textbf{repetir exactamente los errores} cuando aparezcan.
+
+\section{1) Correctness first: conformance RV32I}
+\subsection{Que problema resolvia}
+Un emulador puede ``correr un juego'' y aun asi tener errores finos de ISA (por ejemplo en branches, sign-extension, load/store o semantica de \texttt{ecall}). Sin un baseline formal, esos errores quedan ocultos.
+
+\subsection{Que se hizo}
+Se incorporo una suite de conformidad para RV32I usando \texttt{riscv-tests} y un flujo automatizado:
+\begin{itemize}[leftmargin=*]
+    \item barrido por patrones tipo \texttt{rv32ui-p-*},
+    \item ejecucion headless para pruebas reproducibles,
+    \item criterio binario \texttt{PASS/FAIL} por test.
+\end{itemize}
+
+\subsection{Como se ejecuta}
+\begin{lstlisting}[style=bashstyle]
+make test-riscv
+\end{lstlisting}
+
+\noindent
+Variables utiles:
+\begin{lstlisting}[style=bashstyle]
+RISCV_TESTS_DIR=/tmp/riscv-tests
+RISCV_TEST_PATTERN='rv32ui-p-*'
+RISCV_MAX_INSTRUCTIONS=3000000
+\end{lstlisting}
+
+\subsection{Lectura sencilla}
+Piensalo como una ``ITV'' del emulador: no solo arranca, tambien demuestra que cumple reglas basicas de RV32I de manera repetible.
+
+\section{2) Debugger real: breakpoints, step, watchpoints, diff}
+\subsection{Que problema resolvia}
+Cuando hay un bug, mirar miles de lineas de log no escala. Se necesita detenerse justo donde importa y comparar estado antes/despues de cada instruccion.
+
+\subsection{Capacidades incorporadas}
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Breakpoints}: detener ejecucion al tocar una direccion de PC.
+    \item \textbf{Watchpoints}: alertar en lecturas/escrituras de memoria observadas.
+    \item \textbf{Diff de registros}: cambios por instruccion ejecutada.
+    \item \textbf{Step y step-over}: ejecucion paso a paso para inspeccion fina sin perder contexto.
+\end{itemize}
+
+\subsection{Flags representativas}
+\begin{lstlisting}[style=bashstyle]
+--breakpoint 0x00400000,4194304
+--watch 0x10010000,268500992
+--debug-diff
+--continue-on-breakpoint
+--continue-on-watchpoint
+\end{lstlisting}
+
+\subsection{Flujo mental del depurador}
+\begin{center}
+\begin{tikzpicture}[node distance=6mm,>=Latex,font=\small]
+\tikzstyle{box}=[draw,rounded corners,align=center,minimum width=31mm,minimum height=8mm]
+\tikzstyle{arrow}=[->,thick]
+
+\node[box,fill=blue!8] (f1) {Ejecutar instruccion};
+\node[box,fill=blue!8,right=of f1] (f2) {Comparar\\break/watch};
+\node[box,fill=blue!8,right=of f2] (f3) {Emitir diff\\reg/mem};
+\node[box,fill=blue!8,right=of f3] (f4) {Step / Continue};
+
+\draw[arrow] (f1) -- (f2);
+\draw[arrow] (f2) -- (f3);
+\draw[arrow] (f3) -- (f4);
+\end{tikzpicture}
+\end{center}
+
+\subsection{Beneficio para no experto}
+Permite responder preguntas simples y criticas: ``en que instruccion se rompio?'', ``que registro cambio mal?'', ``quien escribio esta direccion de memoria?''.
+
+\section{3) Carga ELF con simbolos (no solo .bin)}
+\subsection{Que problema resolvia}
+Con \texttt{.bin} plano solo se ven bits/instrucciones, pero no contexto humano (funciones, labels, objetos). Eso dificulta depurar.
+
+\subsection{Que se hizo}
+Se implemento un loader ELF RISC-V que:
+\begin{itemize}[leftmargin=*]
+    \item valida formato (ELF, endianess, maquina RISC-V),
+    \item extrae secciones ejecutables y de datos,
+    \item ajusta layout del programa (\texttt{text/data/entry}),
+    \item recolecta simbolos y los emite para UI/reportes.
+\end{itemize}
+
+\subsection{Uso}
+\begin{lstlisting}[style=bashstyle]
+./build/salida --elf /ruta/programa.elf --stats
+\end{lstlisting}
+
+\subsection{Por que importa}
+Ahora el usuario ve ``\texttt{main}'' o ``\texttt{render\_loop}'' en lugar de solo direcciones hexadecimales. Eso acelera analisis tecnico y tambien aprendizaje.
+
+\section{4) Memoria y stack visual: mapa vivo + frames + overflow}
+\subsection{Que problema resolvia}
+Sin vista viva de memoria, entender corrupciones de stack o crecimiento de heap es dificil y tardado.
+
+\subsection{Que se incorporo}
+\begin{itemize}[leftmargin=*]
+    \item salida en tiempo real de regiones \texttt{text/data/heap/stack},
+    \item marcador de \texttt{SP} y profundidad de stack frames,
+    \item deteccion y reporte explicito de stack overflow.
+\end{itemize}
+
+\subsection{Visual conceptual del mapa}
+\begin{center}
+\begin{tikzpicture}[x=0.09cm,y=0.7cm,font=\small]
+\draw[fill=blue!35,draw=blue!70!black] (0,0) rectangle (25,1.2);
+\draw[fill=green!35,draw=green!60!black] (25,0) rectangle (50,1.2);
+\draw[fill=orange!45,draw=orange!80!black] (50,0) rectangle (75,1.2);
+\draw[fill=purple!35,draw=purple!70!black] (75,0) rectangle (100,1.2);
+
+\node at (12.5,0.6) {\texttt{TEXT}};
+\node at (37.5,0.6) {\texttt{DATA}};
+\node at (62.5,0.6) {\texttt{HEAP}};
+\node at (87.5,0.6) {\texttt{STACK}};
+
+\draw[red,thick] (88,1.6) -- (88,-0.4);
+\node[red] at (88,2.0) {\texttt{SP}};
+\end{tikzpicture}
+\end{center}
+
+\subsection{Lectura sencilla}
+Este panel responde preguntas clave en vivo: ``donde esta parado el stack?'', ``cuanto crecio?'', ``estoy fuera de rango?''.
+
+\section{5) Trazas comparativas: differential testing con Spike/QEMU}
+\subsection{Que problema resolvia}
+Un bug puede ser ``invisible'' si solo miramos el emulador local. Hace falta comparar contra una referencia externa.
+
+\subsection{Que se hizo}
+Se agrego un modo de comparacion por paso de ejecucion:
+\begin{itemize}[leftmargin=*]
+    \item backend canonic, Spike o QEMU,
+    \item comparacion de PC y opcionalmente registros,
+    \item deteccion automatica de divergencias con salida clara.
+\end{itemize}
+
+\subsection{Ejemplos de uso}
+\begin{lstlisting}[style=bashstyle]
+./build/salida --game pong --difftest spike --difftest-ref /ruta/spike.log
+./build/salida --game pong --difftest qemu  --difftest-ref /ruta/qemu.log
+./build/salida --game pong --difftest canonical --difftest-ref /ruta/ref.trace
+\end{lstlisting}
+
+\noindent
+Comparar solo PC:
+\begin{lstlisting}[style=bashstyle]
+--difftest-pc-only
+\end{lstlisting}
+
+\subsection{Interpretacion practica}
+Si hay divergencia, el sistema indica \textbf{en que step} y \textbf{que valor no coincide}. Esto reduce mucho el tiempo de aislamiento del bug.
+
+\section{6) Snapshots: guardar/cargar estado completo}
+\subsection{Que problema resolvia}
+Bugs no deterministas o de larga corrida son dificiles de reproducir desde cero.
+
+\subsection{Que se guardo}
+El snapshot incluye el estado completo relevante:
+\begin{itemize}[leftmargin=*]
+    \item CPU (PC y banco de registros),
+    \item memoria emulada y buffers de stack/framebuffer,
+    \item estado de IO y metadatos de ejecucion.
+\end{itemize}
+
+\subsection{Uso rapido}
+\begin{lstlisting}[style=bashstyle]
+./build/salida --game pong --save-snapshot /tmp/pong.snap
+./build/salida --game pong --load-snapshot /tmp/pong.snap
+\end{lstlisting}
+
+\subsection{Flujo visual}
+\begin{center}
+\begin{tikzpicture}[node distance=8mm,>=Latex,font=\small]
+\tikzstyle{box}=[draw,rounded corners,align=center,minimum width=34mm,minimum height=8mm]
+\tikzstyle{arrow}=[->,thick]
+
+\node[box,fill=teal!10] (a) {Ejecucion normal};
+\node[box,fill=teal!10,right=of a] (b) {Guardar snapshot\\\texttt{.snap}};
+\node[box,fill=teal!10,right=of b] (c) {Reproducir bug\\misma condicion};
+
+\draw[arrow] (a) -- (b);
+\draw[arrow] (b) -- (c);
+\end{tikzpicture}
+\end{center}
+
+\subsection{Beneficio}
+Convierte un ``bug dificil de repetir'' en un caso reproducible y compartible entre miembros del equipo.
+
+\section{7) Perfilado avanzado por ventana temporal}
+\subsection{Que problema resolvia}
+El resumen final acumulado no muestra \textit{cuando} aparecen picos de costo.
+
+\subsection{Mejora}
+Se agregaron metricas por ventanas temporales (\texttt{[stats-window]}):
+\begin{itemize}[leftmargin=*]
+    \item distribucion de formatos (\texttt{R/I/S/SB/U/J/OTHER}),
+    \item clases de instruccion (ALU/LOAD/STORE/BRANCH/JUMP/SYSTEM),
+    \item correlacion con IPS/FPS y latencia de render.
+\end{itemize}
+
+\subsection{Interpretacion no experta}
+No solo sabemos ``cuanto costo'', tambien sabemos ``en que tramo de ejecucion costo'' y ``que tipo de instrucciones dominaron ese tramo''.
+
+\begin{center}
+\begin{tikzpicture}[x=0.08cm,y=0.5cm,font=\small]
+\draw[->] (0,0) -- (105,0) node[right] {tiempo};
+\draw[->] (0,0) -- (0,8) node[above] {carga relativa};
+
+\draw[fill=blue!35,draw=blue!70!black] (5,0) rectangle (25,3.0);
+\draw[fill=orange!50,draw=orange!80!black] (30,0) rectangle (50,6.2);
+\draw[fill=green!45,draw=green!70!black] (55,0) rectangle (75,2.2);
+\draw[fill=red!35,draw=red!70!black] (80,0) rectangle (100,7.1);
+
+\node at (15,3.5) {Ventana 1};
+\node at (40,6.8) {Ventana 2};
+\node at (65,2.8) {Ventana 3};
+\node at (90,7.7) {Ventana 4};
+\end{tikzpicture}
+\end{center}
+
+\section{8) Modo educativo pipeline (IF/ID/EX/MEM/WB + hazards)}
+\subsection{Que problema resolvia}
+Para docencia, ver solo PC/registros no explica como fluye una instruccion dentro del pipeline.
+
+\subsection{Que se incorporo}
+Salida educativa por instruccion (\texttt{--edu-pipeline}) y visualizacion en UI:
+\begin{itemize}[leftmargin=*]
+    \item etapas IF/ID/EX/MEM/WB,
+    \item riesgos RAW (con forwarding o con burbuja en load-use),
+    \item hazards de control (branches/jumps tomados).
+\end{itemize}
+
+\subsection{Diagrama simplificado}
+\begin{center}
+\begin{tikzpicture}[node distance=6mm,>=Latex,font=\small]
+\tikzstyle{box}=[draw,rounded corners,minimum width=15mm,minimum height=8mm,align=center]
+\tikzstyle{arrow}=[->,thick]
+
+\node[box,fill=cyan!25] (if) {IF};
+\node[box,fill=blue!20,right=of if] (id) {ID};
+\node[box,fill=green!25,right=of id] (ex) {EX};
+\node[box,fill=orange!30,right=of ex] (mem) {MEM};
+\node[box,fill=red!25,right=of mem] (wb) {WB};
+
+\draw[arrow] (if) -- (id);
+\draw[arrow] (id) -- (ex);
+\draw[arrow] (ex) -- (mem);
+\draw[arrow] (mem) -- (wb);
+
+\draw[red,thick,->] (id.south) .. controls +(0,-8mm) and +(0,-8mm) .. node[below]{hazard RAW/control} (id.south east);
+\end{tikzpicture}
+\end{center}
+
+\subsection{Valor didactico}
+Un estudiante puede conectar teoria de arquitectura con ejecucion real del emulador sin cambiar de herramienta.
+
+\section{9) Perifericos modulares: MMIO como plugins}
+\subsection{Que problema resolvia}
+Cuando todo periferico se integra ``a mano'', el core se vuelve fragil y dificil de extender.
+
+\subsection{Arquitectura adoptada}
+Se implemento un bus MMIO con dispositivos registrables por rango:
+\begin{itemize}[leftmargin=*]
+    \item \texttt{mmioRegisterDevice}: agrega plugin sin tocar el core,
+    \item proteccion contra solapamiento de rangos,
+    \item handlers separados de lectura/escritura por dispositivo.
+\end{itemize}
+
+\subsection{Dispositivos base}
+\begin{itemize}[leftmargin=*]
+    \item \texttt{keyboard} en base \texttt{0xFFFF0000},
+    \item \texttt{framebuffer} en base \texttt{0}, rango \texttt{0..2047}.
+\end{itemize}
+
+\subsection{Lectura sencilla}
+Es como pasar de ``cables soldados'' a ``puertos estandar'': agregar un nuevo periferico deja de ser una cirugia en el CPU.
+
+\section{10) CI: pruebas automaticas + regresion de performance y compatibilidad}
+\subsection{Que problema resolvia}
+Sin CI, una mejora local puede romper otra parte del sistema sin que nadie lo note a tiempo.
+
+\subsection{Pipeline automatizado}
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Build} del emulador,
+    \item \textbf{Unit tests} (MMIO/plugins),
+    \item \textbf{Compat regression} (smoke de juegos en headless),
+    \item \textbf{Perf regression} (umbral minimo de IPS).
+\end{itemize}
+
+\begin{center}
+\begin{tikzpicture}[node distance=6mm,>=Latex,font=\small]
+\tikzstyle{box}=[draw,rounded corners,align=center,minimum width=26mm,minimum height=8mm]
+\tikzstyle{arrow}=[->,thick]
+
+\node[box,fill=gray!12] (c1) {Push / PR};
+\node[box,fill=gray!12,right=of c1] (c2) {Build};
+\node[box,fill=gray!12,right=of c2] (c3) {Unit tests};
+\node[box,fill=gray!12,right=of c3] (c4) {Compat + Perf};
+\node[box,fill=green!15,below=of c3] (c5) {Merge con confianza};
+
+\draw[arrow] (c1) -- (c2);
+\draw[arrow] (c2) -- (c3);
+\draw[arrow] (c3) -- (c4);
+\draw[arrow] (c4) -- (c5);
+\end{tikzpicture}
+\end{center}
+
+\subsection{Comandos}
+\begin{lstlisting}[style=bashstyle]
+make test-unit
+make test-compat
+make test-perf
+make ci
+\end{lstlisting}
+
+\section{Integracion practica de todo el sistema}
+La mayor ganancia no es cada feature aislada, sino su combinacion:
+\begin{enumerate}[leftmargin=*]
+    \item conformance detecta desviacion ISA,
+    \item difftest localiza el step exacto de divergencia,
+    \item debugger inspecciona PC/registros/memoria en ese punto,
+    \item snapshot congela el caso para repetirlo exacto,
+    \item pipeline/stats explican comportamiento y costo,
+    \item CI evita que el arreglo rompa otra cosa.
+\end{enumerate}
+
+\section{Conclusion}
+El resultado final es un emulador mucho mas maduro:
+\begin{itemize}[leftmargin=*]
+    \item \textbf{mas correcto}: validado contra conformance RV32I;
+    \item \textbf{mas observable}: debugger real, memoria viva y pipeline educativo;
+    \item \textbf{mas confiable}: differential testing y snapshots reproducibles;
+    \item \textbf{mas mantenible}: MMIO modular y CI con regresiones automaticas.
+\end{itemize}
+
+En terminos simples: ya no es solo ``ejecutar instrucciones'', sino una plataforma completa para \textbf{construir, aprender, depurar y evolucionar} un emulador con rigor.
+
+\end{document}

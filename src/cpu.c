@@ -6,9 +6,23 @@ const char *selected_data_file = "assets/games/pong/data.bin";
 int render_delay_ms = 0;
 bool trace_enabled = false;
 bool stats_enabled = false;
+bool edu_pipeline_enabled = false;
+long max_instructions = 100000000;
+bool riscv_test_mode = false;
+int riscv_test_result = 0;
 Uint32 render_interval_ms = 16;
 Uint32 last_render_ticks = 0;
 bool framebuffer_dirty = true;
+MMIOBus *mmio_bus = NULL;
+
+int debug_breakpoints[DEBUG_ADDRESS_CAPACITY] = {0};
+int debug_breakpoint_count = 0;
+int debug_watchpoints[DEBUG_ADDRESS_CAPACITY] = {0};
+int debug_watchpoint_count = 0;
+bool debug_diff_enabled = false;
+bool debug_dump_registers = false;
+bool debug_halt_on_breakpoint = true;
+bool debug_halt_on_watchpoint = true;
 
 enum {
     FORMAT_R = 0,
@@ -19,6 +33,17 @@ enum {
     FORMAT_J = 5,
     FORMAT_OTHER = 6,
     FORMAT_COUNT = 7
+};
+
+enum {
+    CLASS_ALU = 0,
+    CLASS_LOAD = 1,
+    CLASS_STORE = 2,
+    CLASS_BRANCH = 3,
+    CLASS_JUMP = 4,
+    CLASS_SYSTEM = 5,
+    CLASS_OTHER = 6,
+    CLASS_COUNT = 7
 };
 
 typedef struct {
@@ -43,8 +68,12 @@ typedef struct {
     Uint64 total_render_samples;
     Uint64 interval_render_samples;
     Uint64 format_counts[FORMAT_COUNT];
+    Uint64 interval_format_counts[FORMAT_COUNT];
+    Uint64 class_counts[CLASS_COUNT];
+    Uint64 interval_class_counts[CLASS_COUNT];
     Uint64 reg_reads[32];
     Uint64 reg_writes[32];
+    Uint64 report_windows;
     int stack_sp_initial;
     int stack_sp_min;
     int stack_sp_max;
@@ -59,6 +88,176 @@ typedef struct {
 
 static RuntimeStats runtime_stats = {0};
 
+static const char *CLASS_NAMES[CLASS_COUNT] = {
+    "ALU", "LOAD", "STORE", "BRANCH", "JUMP", "SYSTEM", "OTHER"
+};
+
+#define STACK_FRAME_CAPACITY 512
+
+typedef struct {
+    int target_pc;
+    int return_pc;
+    int sp_index;
+    char symbol[64];
+} StackFrameInfo;
+
+static StackFrameInfo stack_frames[STACK_FRAME_CAPACITY];
+static int stack_frame_count = 0;
+static int stack_frame_max_depth = 0;
+
+static int clampIntToNonNegative(int value) {
+    return (value < 0) ? 0 : value;
+}
+
+static uint32_t stackIndexToAddress(int index) {
+    if (index < 0) {
+        index = 0;
+    }
+    return (uint32_t)(STACK_ADDRESS_TOP - ((uint32_t)index * 4U));
+}
+
+static void formatStackFrames(char *buffer, size_t buffer_size) {
+    if (buffer == NULL || buffer_size == 0) {
+        return;
+    }
+    if (stack_frame_count <= 0) {
+        snprintf(buffer, buffer_size, "empty");
+        return;
+    }
+
+    size_t used = 0;
+    int start_index = stack_frame_count - 5;
+    if (start_index < 0) {
+        start_index = 0;
+    }
+
+    for (int i = start_index; i < stack_frame_count; ++i) {
+        const StackFrameInfo *frame = &stack_frames[i];
+        int written = snprintf(buffer + used,
+                               (used < buffer_size) ? (buffer_size - used) : 0,
+                               "%s%s@0x%08X",
+                               (i == start_index) ? "" : ">",
+                               frame->symbol[0] ? frame->symbol : "addr",
+                               frame->target_pc);
+        if (written <= 0) {
+            break;
+        }
+        used += (size_t)written;
+        if (used >= buffer_size) {
+            break;
+        }
+    }
+}
+
+static bool debugAddressListContains(const int *addresses, int count, int address) {
+    if (addresses == NULL || count <= 0) {
+        return false;
+    }
+    for (int i = 0; i < count; ++i) {
+        if (addresses[i] == address) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void captureRegisters(Diccionario_registros *table, int out_regs[32]) {
+    if (table == NULL || out_regs == NULL) {
+        return;
+    }
+
+    for (int i = 0; i < 32; ++i) {
+        Estructura_register *reg = table->direct[i];
+        if (i == 0 || reg == NULL || reg->mnemonic == NULL || strcmp(reg->mnemonic, "zero") == 0) {
+            out_regs[i] = 0;
+        } else {
+            out_regs[i] = reg->value;
+        }
+    }
+}
+
+static void debugDumpRegisterFile(const char *tag, Diccionario_registros *table) {
+    if (!debug_dump_registers || table == NULL) {
+        return;
+    }
+
+    fprintf(stdout,
+            "[debug-regs] tag=%s pc=0x%08X",
+            (tag != NULL) ? tag : "state",
+            (unsigned int)PC);
+    for (int i = 0; i < 32; ++i) {
+        Estructura_register *reg = table->direct[i];
+        int value = (i == 0 || reg == NULL || reg->mnemonic == NULL || strcmp(reg->mnemonic, "zero") == 0)
+                        ? 0
+                        : reg->value;
+        fprintf(stdout, " x%d=%d", i, value);
+    }
+    fputc('\n', stdout);
+    fflush(stdout);
+}
+
+static void debugEmitRegisterDiff(const int before[32], Diccionario_registros *table, int pc_before, int pc_after) {
+    if (!debug_diff_enabled || before == NULL || table == NULL) {
+        return;
+    }
+
+    int changed = 0;
+    fprintf(stdout,
+            "[debug-diff] pc_before=0x%08X pc_after=0x%08X",
+            (unsigned int)pc_before,
+            (unsigned int)pc_after);
+
+    for (int i = 1; i < 32; ++i) {
+        Estructura_register *reg = table->direct[i];
+        int after_value = (reg == NULL || reg->mnemonic == NULL) ? 0 : reg->value;
+        if (before[i] != after_value) {
+            fprintf(stdout, " x%d:%d->%d", i, before[i], after_value);
+            changed++;
+        }
+    }
+
+    if (changed == 0) {
+        fprintf(stdout, " no-register-change");
+    }
+    fputc('\n', stdout);
+    fflush(stdout);
+}
+
+static bool debugCheckBreakpoint(int pc, Diccionario_registros *table) {
+    if (!debugAddressListContains(debug_breakpoints, debug_breakpoint_count, pc)) {
+        return false;
+    }
+
+    fprintf(stdout, "[debug-breakpoint] hit pc=0x%08X\n", (unsigned int)pc);
+    debugDumpRegisterFile("breakpoint", table);
+    fflush(stdout);
+
+    if (debug_halt_on_breakpoint) {
+        emulator_halt_requested = true;
+    }
+    return true;
+}
+
+static bool debugCheckWatchpoint(bool is_write, int address, int value, Diccionario_registros *table) {
+    if (!debugAddressListContains(debug_watchpoints, debug_watchpoint_count, address)) {
+        return false;
+    }
+
+    fprintf(stdout,
+            "[debug-watchpoint] type=%s pc=0x%08X addr=0x%08X value=%d\n",
+            is_write ? "write" : "read",
+            (unsigned int)PC,
+            (unsigned int)address,
+            value);
+    debugDumpRegisterFile(is_write ? "watch-write" : "watch-read", table);
+    fflush(stdout);
+
+    if (debug_halt_on_watchpoint) {
+        emulator_halt_requested = true;
+    }
+    return true;
+}
+
 static int parseBinaryField(const char *line_bits, int start, int len) {
     int value = 0;
     for (int i = 0; i < len; ++i) {
@@ -68,6 +267,13 @@ static int parseBinaryField(const char *line_bits, int start, int len) {
         }
     }
     return value;
+}
+
+static bool isEcallInstruction(const char *line_bits) {
+    if (line_bits == NULL) {
+        return false;
+    }
+    return strncmp(line_bits, "00000000000000000000000001110011", 32) == 0;
 }
 
 static void statsRecordRegisterRead(int reg_index) {
@@ -98,10 +304,51 @@ static void statsRecordInstructionFormat(int format_index) {
         format_index = FORMAT_OTHER;
     }
     runtime_stats.format_counts[format_index]++;
+    runtime_stats.interval_format_counts[format_index]++;
+}
+
+static int classifyOpcode7(const char *opcode) {
+    if (opcode == NULL) {
+        return CLASS_OTHER;
+    }
+
+    if (strcmp(opcode, "0000011") == 0) {
+        return CLASS_LOAD;
+    }
+    if (strcmp(opcode, "0100011") == 0) {
+        return CLASS_STORE;
+    }
+    if (strcmp(opcode, "1100011") == 0) {
+        return CLASS_BRANCH;
+    }
+    if (strcmp(opcode, "1101111") == 0 || strcmp(opcode, "1100111") == 0) {
+        return CLASS_JUMP;
+    }
+    if (strcmp(opcode, "1110011") == 0) {
+        return CLASS_SYSTEM;
+    }
+    if (strcmp(opcode, "0110011") == 0 || strcmp(opcode, "0010011") == 0 ||
+        strcmp(opcode, "0110111") == 0 || strcmp(opcode, "0010111") == 0) {
+        return CLASS_ALU;
+    }
+    return CLASS_OTHER;
+}
+
+static void statsRecordInstructionClass(int class_index) {
+    if (!runtime_stats.enabled) {
+        return;
+    }
+    if (class_index < 0 || class_index >= CLASS_COUNT) {
+        class_index = CLASS_OTHER;
+    }
+    runtime_stats.class_counts[class_index]++;
+    runtime_stats.interval_class_counts[class_index]++;
 }
 
 void statsInit(bool enabled, int num_lines, SDL_Window *stats_window) {
     memset(&runtime_stats, 0, sizeof(runtime_stats));
+    stack_frame_count = 0;
+    stack_frame_max_depth = 0;
     runtime_stats.enabled = enabled;
     if (!enabled) {
         return;
@@ -155,17 +402,36 @@ void statsRecordDecodedInstruction(const char *line_bits) {
     int rd = parseBinaryField(line_bits, 20, 5);
     int rs1 = parseBinaryField(line_bits, 12, 5);
     int rs2 = parseBinaryField(line_bits, 7, 5);
+    int class_index = classifyOpcode7(opcode);
 
     if (strcmp(opcode, "0110011") == 0) {
         statsRecordInstructionFormat(FORMAT_R);
+        statsRecordInstructionClass(class_index);
         statsRecordRegisterRead(rs1);
         statsRecordRegisterRead(rs2);
         statsRecordRegisterWrite(rd);
         return;
     }
 
-    if (strcmp(opcode, "0010011") == 0 || strcmp(opcode, "0000011") == 0 || strcmp(opcode, "1100111") == 0) {
+    if (strcmp(opcode, "0010011") == 0) {
         statsRecordInstructionFormat(FORMAT_I);
+        statsRecordInstructionClass(class_index);
+        statsRecordRegisterRead(rs1);
+        statsRecordRegisterWrite(rd);
+        return;
+    }
+
+    if (strcmp(opcode, "0000011") == 0) {
+        statsRecordInstructionFormat(FORMAT_I);
+        statsRecordInstructionClass(class_index);
+        statsRecordRegisterRead(rs1);
+        statsRecordRegisterWrite(rd);
+        return;
+    }
+
+    if (strcmp(opcode, "1100111") == 0) {
+        statsRecordInstructionFormat(FORMAT_I);
+        statsRecordInstructionClass(class_index);
         statsRecordRegisterRead(rs1);
         statsRecordRegisterWrite(rd);
         return;
@@ -174,11 +440,13 @@ void statsRecordDecodedInstruction(const char *line_bits) {
     if (strcmp(opcode, "1110011") == 0) {
         // ecall/ebreak: contamos como formato I, pero sin lecturas/escrituras de campos.
         statsRecordInstructionFormat(FORMAT_I);
+        statsRecordInstructionClass(class_index);
         return;
     }
 
     if (strcmp(opcode, "0100011") == 0) {
         statsRecordInstructionFormat(FORMAT_S);
+        statsRecordInstructionClass(class_index);
         statsRecordRegisterRead(rs1);
         statsRecordRegisterRead(rs2);
         return;
@@ -186,6 +454,7 @@ void statsRecordDecodedInstruction(const char *line_bits) {
 
     if (strcmp(opcode, "1100011") == 0) {
         statsRecordInstructionFormat(FORMAT_SB);
+        statsRecordInstructionClass(class_index);
         statsRecordRegisterRead(rs1);
         statsRecordRegisterRead(rs2);
         return;
@@ -193,17 +462,20 @@ void statsRecordDecodedInstruction(const char *line_bits) {
 
     if (strcmp(opcode, "0110111") == 0 || strcmp(opcode, "0010111") == 0) {
         statsRecordInstructionFormat(FORMAT_U);
+        statsRecordInstructionClass(class_index);
         statsRecordRegisterWrite(rd);
         return;
     }
 
     if (strcmp(opcode, "1101111") == 0) {
         statsRecordInstructionFormat(FORMAT_J);
+        statsRecordInstructionClass(class_index);
         statsRecordRegisterWrite(rd);
         return;
     }
 
     statsRecordInstructionFormat(FORMAT_OTHER);
+    statsRecordInstructionClass(CLASS_OTHER);
 }
 
 void statsRecordStackPointer(int current_sp_counter) {
@@ -243,6 +515,50 @@ void statsRecordStackAccess(bool is_write, int stack_index) {
     }
     if (stack_index > runtime_stats.stack_index_max) {
         runtime_stats.stack_index_max = stack_index;
+    }
+}
+
+void statsPushCallFrame(int call_pc, int target_pc, int return_pc) {
+    (void)call_pc;
+    if (stack_frame_count >= STACK_FRAME_CAPACITY) {
+        stack_overflow_detected = true;
+        return;
+    }
+
+    StackFrameInfo *frame = &stack_frames[stack_frame_count++];
+    if (stack_frame_count > stack_frame_max_depth) {
+        stack_frame_max_depth = stack_frame_count;
+    }
+    frame->target_pc = target_pc;
+    frame->return_pc = return_pc;
+    frame->sp_index = sp_counter;
+
+    uint32_t symbol_base = 0;
+    const char *symbol_name = lookupSymbolName((uint32_t)target_pc, &symbol_base);
+    if (symbol_name != NULL && symbol_name[0] != '\0') {
+        strncpy(frame->symbol, symbol_name, sizeof(frame->symbol) - 1);
+        frame->symbol[sizeof(frame->symbol) - 1] = '\0';
+    } else {
+        snprintf(frame->symbol, sizeof(frame->symbol), "0x%08X", (unsigned int)target_pc);
+    }
+}
+
+void statsPopCallFrame(int return_target_pc) {
+    if (stack_frame_count <= 0) {
+        return;
+    }
+
+    if (return_target_pc == 0) {
+        stack_frame_count--;
+        return;
+    }
+
+    while (stack_frame_count > 0) {
+        StackFrameInfo *top = &stack_frames[stack_frame_count - 1];
+        stack_frame_count--;
+        if (top->return_pc == return_target_pc) {
+            break;
+        }
     }
 }
 
@@ -314,14 +630,30 @@ static void statsFormatHotspots(char *buffer, size_t buffer_size) {
             continue;
         }
 
-        int pc_value = 4194304 + (top_indices[slot] * 4);
-        int written = snprintf(
-            buffer + used,
-            (used < buffer_size) ? (buffer_size - used) : 0,
-            "%s0x%08X=%llu",
-            (used == 0) ? "" : " | ",
-            pc_value,
-            (unsigned long long)top_hits[slot]);
+        int pc_value = text_base_addr + (top_indices[slot] * 4);
+        uint32_t symbol_base = 0;
+        const char *symbol_name = lookupSymbolName((uint32_t)pc_value, &symbol_base);
+        int written = 0;
+        if (symbol_name != NULL && symbol_name[0] != '\0') {
+            uint32_t offset = ((uint32_t)pc_value >= symbol_base) ? ((uint32_t)pc_value - symbol_base) : 0U;
+            written = snprintf(
+                buffer + used,
+                (used < buffer_size) ? (buffer_size - used) : 0,
+                "%s0x%08X(%s+0x%X)=%llu",
+                (used == 0) ? "" : " | ",
+                pc_value,
+                symbol_name,
+                (unsigned int)offset,
+                (unsigned long long)top_hits[slot]);
+        } else {
+            written = snprintf(
+                buffer + used,
+                (used < buffer_size) ? (buffer_size - used) : 0,
+                "%s0x%08X=%llu",
+                (used == 0) ? "" : " | ",
+                pc_value,
+                (unsigned long long)top_hits[slot]);
+        }
 
         if (written <= 0) {
             break;
@@ -371,9 +703,39 @@ void statsMaybeReport(bool force) {
     char hotspots[256];
     statsFormatHotspots(hotspots, sizeof(hotspots));
 
+    runtime_stats.report_windows++;
+    fprintf(stdout,
+            "[stats-window] idx=%llu dt=%.3f formats R=%llu I=%llu S=%llu SB=%llu U=%llu J=%llu OTHER=%llu | "
+            "classes ALU=%llu LOAD=%llu STORE=%llu BRANCH=%llu JUMP=%llu SYSTEM=%llu OTHER=%llu\n",
+            (unsigned long long)runtime_stats.report_windows,
+            elapsed_seconds,
+            (unsigned long long)runtime_stats.interval_format_counts[FORMAT_R],
+            (unsigned long long)runtime_stats.interval_format_counts[FORMAT_I],
+            (unsigned long long)runtime_stats.interval_format_counts[FORMAT_S],
+            (unsigned long long)runtime_stats.interval_format_counts[FORMAT_SB],
+            (unsigned long long)runtime_stats.interval_format_counts[FORMAT_U],
+            (unsigned long long)runtime_stats.interval_format_counts[FORMAT_J],
+            (unsigned long long)runtime_stats.interval_format_counts[FORMAT_OTHER],
+            (unsigned long long)runtime_stats.interval_class_counts[CLASS_ALU],
+            (unsigned long long)runtime_stats.interval_class_counts[CLASS_LOAD],
+            (unsigned long long)runtime_stats.interval_class_counts[CLASS_STORE],
+            (unsigned long long)runtime_stats.interval_class_counts[CLASS_BRANCH],
+            (unsigned long long)runtime_stats.interval_class_counts[CLASS_JUMP],
+            (unsigned long long)runtime_stats.interval_class_counts[CLASS_SYSTEM],
+            (unsigned long long)runtime_stats.interval_class_counts[CLASS_OTHER]);
+
+    const char *symbol_name = lookupSymbolName((uint32_t)PC, NULL);
+    const char *display_symbol = (symbol_name != NULL && symbol_name[0] != '\0') ? symbol_name : "-";
+    int text_limit_addr = text_base_addr + (runtime_stats.num_lines * 4);
+    uint32_t stack_top = STACK_ADDRESS_TOP;
+    uint32_t stack_bottom = stackIndexToAddress(SP_LIST_CAPACITY);
+    uint32_t sp_address = stackIndexToAddress(clampIntToNonNegative(sp_counter));
+    char frame_summary[320];
+    formatStackFrames(frame_summary, sizeof(frame_summary));
+
     fprintf(stdout,
             "[stats] IPS: %.0f | FPS: %.1f | Branches tomados: %.2f%% (%llu/%llu) | "
-            "Latencia render avg/max: %.3f/%.3f ms | Hotspots: %s | SP: %d\n",
+            "Latencia render avg/max: %.3f/%.3f ms | Hotspots: %s | SP: %d | PC: 0x%08X | Func: %s | Overflow: %d\n",
             ips,
             fps,
             branch_taken_pct,
@@ -382,7 +744,31 @@ void statsMaybeReport(bool force) {
             avg_render_ms,
             runtime_stats.max_render_ms,
             hotspots,
-            sp_counter);
+            sp_counter,
+            (unsigned int)PC,
+            display_symbol,
+            stack_overflow_detected ? 1 : 0);
+
+    fprintf(stdout,
+            "[stats-mem] text=0x%08X-0x%08X data=0x%08X-0x%08X heap=0x%08X-0x%08X "
+            "stack=0x%08X-0x%08X sp=0x%08X sp_index=%d overflow=%d\n",
+            (unsigned int)text_base_addr,
+            (unsigned int)text_limit_addr,
+            (unsigned int)data_base_addr,
+            (unsigned int)data_limit_addr,
+            (unsigned int)heap_base_addr,
+            (unsigned int)heap_limit_addr,
+            (unsigned int)stack_bottom,
+            (unsigned int)stack_top,
+            (unsigned int)sp_address,
+            sp_counter,
+            stack_overflow_detected ? 1 : 0);
+
+    fprintf(stdout,
+            "[stats-frame] depth=%d max_depth=%d frames=%s\n",
+            stack_frame_count,
+            stack_frame_max_depth,
+            frame_summary);
     fflush(stdout);
 
     if (force && !runtime_stats.final_summary_emitted) {
@@ -415,7 +801,7 @@ void statsMaybeReport(bool force) {
 
         fprintf(stdout,
                 "[stats-final] stack sp_initial=%d sp_current=%d sp_min=%d sp_max=%d max_depth=%d "
-                "adjusts=%llu reads=%llu writes=%llu idx_min=%d idx_max=%d\n",
+                "adjusts=%llu reads=%llu writes=%llu idx_min=%d idx_max=%d frames=%d overflow=%d\n",
                 runtime_stats.stack_sp_initial,
                 sp_counter,
                 runtime_stats.stack_sp_min,
@@ -425,7 +811,9 @@ void statsMaybeReport(bool force) {
                 (unsigned long long)runtime_stats.stack_reads,
                 (unsigned long long)runtime_stats.stack_writes,
                 runtime_stats.stack_index_seen ? runtime_stats.stack_index_min : runtime_stats.stack_sp_initial,
-                runtime_stats.stack_index_seen ? runtime_stats.stack_index_max : runtime_stats.stack_sp_initial);
+                runtime_stats.stack_index_seen ? runtime_stats.stack_index_max : runtime_stats.stack_sp_initial,
+                stack_frame_max_depth,
+                stack_overflow_detected ? 1 : 0);
 
         fflush(stdout);
         runtime_stats.final_summary_emitted = true;
@@ -449,6 +837,8 @@ void statsMaybeReport(bool force) {
     runtime_stats.interval_branches_taken = 0;
     runtime_stats.interval_render_samples = 0;
     runtime_stats.interval_render_ms = 0.0;
+    memset(runtime_stats.interval_format_counts, 0, sizeof(runtime_stats.interval_format_counts));
+    memset(runtime_stats.interval_class_counts, 0, sizeof(runtime_stats.interval_class_counts));
     runtime_stats.last_report_counter = now;
 }
 
@@ -464,6 +854,55 @@ int tracePrintf(const char *fmt, ...) {
     return written;
 }
 
+#define EDU_PIPELINE_MAX_EVENTS 6000ULL
+static Uint64 edu_pipeline_emitted_events = 0;
+static bool edu_pipeline_truncated_notice = false;
+
+static void emitEducationalTrace(
+    const char *line_bits,
+    const char *opcode,
+    const char *mnemonic,
+    const char *instruction_type,
+    int pc_before,
+    int pc_after
+) {
+    if (!edu_pipeline_enabled || line_bits == NULL || strlen(line_bits) < 32) {
+        return;
+    }
+
+    if (edu_pipeline_emitted_events >= EDU_PIPELINE_MAX_EVENTS) {
+        if (!edu_pipeline_truncated_notice) {
+            fprintf(stdout,
+                    "[edu-pipeline] truncated max_events=%llu\n",
+                    (unsigned long long)EDU_PIPELINE_MAX_EVENTS);
+            fflush(stdout);
+            edu_pipeline_truncated_notice = true;
+        }
+        return;
+    }
+
+    int rd = parseBinaryField(line_bits, 20, 5);
+    int rs1 = parseBinaryField(line_bits, 12, 5);
+    int rs2 = parseBinaryField(line_bits, 7, 5);
+    int class_index = classifyOpcode7(opcode);
+    if (class_index < 0 || class_index >= CLASS_COUNT) {
+        class_index = CLASS_OTHER;
+    }
+
+    edu_pipeline_emitted_events++;
+    fprintf(stdout,
+            "[edu-pipeline] seq=%llu pc=0x%08X next=0x%08X mnemonic=%s type=%s class=%s rd=%d rs1=%d rs2=%d\n",
+            (unsigned long long)edu_pipeline_emitted_events,
+            (unsigned int)pc_before,
+            (unsigned int)pc_after,
+            (mnemonic != NULL && mnemonic[0] != '\0') ? mnemonic : "unknown",
+            (instruction_type != NULL && instruction_type[0] != '\0') ? instruction_type : "OTHER",
+            CLASS_NAMES[class_index],
+            rd,
+            rs1,
+            rs2);
+}
+
 const int AMPLITUDE = 28000;
 const int FREQUENCY = 44100;
 
@@ -471,8 +910,16 @@ const int FREQUENCY = 44100;
 int sp_counter = 100;
 
 
-int PC = 4194304;
+int PC = DEFAULT_TEXT_INIT;
 int create_data = 0;
+int text_base_addr = DEFAULT_TEXT_INIT;
+int text_entry_addr = DEFAULT_TEXT_INIT;
+int data_base_addr = DEFAULT_DATA_INIT_DIR;
+int data_limit_addr = DEFAULT_DATA_INIT_DIR;
+int heap_base_addr = DEFAULT_DATA_INIT_DIR + 0x1000;
+int heap_limit_addr = DEFAULT_DATA_INIT_DIR + 0x1000;
+bool stack_overflow_detected = false;
+bool emulator_halt_requested = false;
 
 SDL_Window *window = NULL;
 SDL_Renderer *renderer = NULL;
@@ -501,18 +948,71 @@ int sp_pointer = 0;
 int last_ra;
 int neg_counter;
 
+void resetProgramMetadata(void) {
+    text_base_addr = DEFAULT_TEXT_INIT;
+    text_entry_addr = DEFAULT_TEXT_INIT;
+    data_base_addr = DEFAULT_DATA_INIT_DIR;
+    data_limit_addr = DEFAULT_DATA_INIT_DIR;
+    heap_base_addr = DEFAULT_DATA_INIT_DIR + 0x1000;
+    heap_limit_addr = heap_base_addr;
+
+    stack_overflow_detected = false;
+    emulator_halt_requested = false;
+    riscv_test_result = 0;
+    stack_frame_count = 0;
+    stack_frame_max_depth = 0;
+    memset(stack_frames, 0, sizeof(stack_frames));
+
+    sp_counter = 100;
+    PC = text_entry_addr;
+    create_data = 0;
+    memset(sp_list, 0, sizeof(sp_list));
+}
+
+void setProgramLayout(int text_base, int text_limit, int data_base, int data_limit, int entry_point) {
+    text_base_addr = text_base;
+    text_entry_addr = entry_point;
+    data_base_addr = data_base;
+    data_limit_addr = data_limit;
+
+    if (text_limit < text_base_addr) {
+        text_limit = text_base_addr;
+    }
+    if (text_entry_addr < text_base_addr || text_entry_addr >= text_limit) {
+        text_entry_addr = text_base_addr;
+    }
+    if (data_limit_addr < data_base_addr) {
+        data_limit_addr = data_base_addr;
+    }
+
+    heap_base_addr = data_limit_addr + 0x1000;
+    if (heap_base_addr < data_limit_addr) {
+        heap_base_addr = data_limit_addr;
+    }
+    heap_limit_addr = heap_base_addr;
+
+    stack_overflow_detected = false;
+    emulator_halt_requested = false;
+    PC = text_entry_addr;
+}
+
 static bool isValidSpIndex(int index, const char *context) {
     if (index >= 0 && index < SP_LIST_CAPACITY) {
         return true;
     }
 
+    stack_overflow_detected = true;
     fprintf(stderr,
             "Stack emulado fuera de rango en %s: index=%d, sp_counter=%d, capacidad=%d\n",
             context, index, sp_counter, SP_LIST_CAPACITY);
+    fprintf(stdout,
+            "[stack-overflow] context=%s index=%d sp_counter=%d capacity=%d\n",
+            context, index, sp_counter, SP_LIST_CAPACITY);
+    fflush(stdout);
     return false;
 }
 
-int colores_guardados[5000]={0};
+int colores_guardados[COLOR_BUFFER_CAPACITY]={0};
 
 static int32_t readRegisterSigned(Estructura_register *reg) {
     if (reg == NULL) {
@@ -680,10 +1180,16 @@ void jal(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_
     if (data_rd) {
         // Realizar la operación JAL
 
-
         int result = PC + immediate;
-
-        data_rd->value = PC + 4;
+        int return_pc = PC + 4;
+        if (strcmp(data_rd->mnemonic, "zero") == 0) {
+            data_rd->value = 0;
+        } else {
+            data_rd->value = return_pc;
+        }
+        if (strcmp(data_rd->mnemonic, "ra") == 0) {
+            statsPushCallFrame(PC, result, return_pc);
+        }
 
 
         // Actualizar el valor en el registro rd
@@ -1098,6 +1604,17 @@ void ecall(Diccionario_registros *table){
 
     Estructura_register *data_a7 = find_register(table, "10001"); //tipo de ecall
 
+    if (riscv_test_mode && data_a7 != NULL && data_a0 != NULL && data_a7->value == 93) {
+        riscv_test_result = data_a0->value;
+        fprintf(stdout,
+                "[riscv-test] ecall-exit a0=%d result=%s\n",
+                riscv_test_result,
+                (riscv_test_result == 0) ? "PASS" : "FAIL");
+        fflush(stdout);
+        emulator_halt_requested = true;
+        return;
+    }
+
 
     //Syscall de delay
     if(data_a7->value == 32){
@@ -1165,6 +1682,9 @@ void addi(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario
 
         // Simulación específica para la manipulación del stack pointer
         if (strcmp(data_rs1->mnemonic, "sp") == 0 && strcmp(data_rd->mnemonic, "sp") == 0) {
+                int current_sp_value = data_rs1->value;
+                int next_sp_value = current_sp_value + imm_value;
+                data_rd->value = next_sp_value;
 
                 if(imm_value<0){
                     sp_counter = sp_counter + abs(imm_value)/4;
@@ -1177,7 +1697,11 @@ void addi(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario
                 }
 
                 if (!isValidSpIndex(sp_counter, "addi(sp,sp,imm)")) {
-                    exit(-1);
+                    if (sp_counter < 0) {
+                        sp_counter = 0;
+                    } else if (sp_counter >= SP_LIST_CAPACITY) {
+                        sp_counter = SP_LIST_CAPACITY - 1;
+                    }
                 }
                 statsRecordStackPointer(sp_counter);
 
@@ -1255,20 +1779,16 @@ void lw (char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_
     int llave_diccionario = auipc_result + imm_value; 
     printf("La direccion del data es: %d\n",llave_diccionario);
 
+    int mmio_value = 0;
+    if (mmioRead32(mmio_bus, llave_diccionario, &mmio_value)) {
+        data_rd->value = mmio_value;
+        debugCheckWatchpoint(false, llave_diccionario, mmio_value, table);
+        printf("MMIO read [%d] => %d en %s.\n", llave_diccionario, mmio_value, data_rd->mnemonic);
+        return;
+    }
+
     estructura_data *data_memory = find_data(table_data,llave_diccionario);
-
-     if (data_rd->value == -65536 && imm_value == 4) {  // Asumiendo que KEY_INPUT_ADDRESS es una dirección especial para E/S
-        data_rd->value = pressed_key;
-        printf("Carácter '%c' (ASCII %d) leído y almacenado en %s.\n", pressed_key, pressed_key, data_rd->mnemonic);
-        return;
-    }
-
-     if (data_rd->value == -65536 && imm_value == 0) {  // Asumiendo que KEY_INPUT_ADDRESS es una dirección especial para E/S
-        data_rd->value = KEY_STATUS_ADDRESS;
-        printf("Carácter '%c' (ASCII %d) leído y almacenado en %s.\n", pressed_key, pressed_key, data_rd->mnemonic);
-        return;
-    }
-    else if (data_memory == NULL) {
+    if (data_memory == NULL) {
         printf("LLave no encontrada: %d\n", llave_diccionario);
         if (llave_diccionario < 0) {
             uint32_t canonical_decimal = (uint32_t)llave_diccionario;
@@ -1290,11 +1810,12 @@ void lw (char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_
 
                 int index = sp_counter + (imm_value / 4);
                 if (!isValidSpIndex(index, "lw(sp+imm)")) {
-                    exit(-1);
+                    return;
                 }
 
                 data_rd->value = sp_list[index];
                 statsRecordStackAccess(false, index);
+                debugCheckWatchpoint(false, llave_diccionario, data_rd->value, table);
 
 
                 printf("Cargado el valor de %d en el registro %s del sp_list[%d]\n", sp_list[index], data_rd->mnemonic,index);
@@ -1304,19 +1825,6 @@ void lw (char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_
                 }
                 return;
             } 
-
-            else {
-                // Lectura de framebuffer por índice directo (0..2047).
-                int framebuffer_index = llave_diccionario;
-                if (framebuffer_index < 0 || framebuffer_index >= FRAMEBUFFER_SIZE) {
-                    return;
-                }
-                data_rd->value = colores_guardados[framebuffer_index];
-                return;
-            }
-
-
-
         }
 
     }
@@ -1326,6 +1834,7 @@ void lw (char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_
 
         valor_memoria = data_memory->valor;
         data_rd->value = valor_memoria;
+        debugCheckWatchpoint(false, llave_diccionario, data_rd->value, table);
         printf("Registro %s(%s) es actualizado con el valor %d\n", data_rd->mnemonic, rd, valor_memoria);
 
     }
@@ -1462,15 +1971,9 @@ void sw(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
     int offset = imm_value;
     int effective_address = base_address + offset;
 
-    if(data_rs1->value == -65536 && offset == 0){
-        printf("Detecte status address!\n");
-        KEY_STATUS_ADDRESS = 0;
-        return;
-    }
-
-    if(data_rs1->value == -65536 && offset == 4){
-        printf("Detecte status address!\n");
-        pressed_key = 0;
+    if (mmioWrite32(mmio_bus, effective_address, data_rs2->value)) {
+        debugCheckWatchpoint(true, effective_address, data_rs2->value, table);
+        printf("MMIO write [%d] <= %d desde %s.\n", effective_address, data_rs2->value, data_rs2->mnemonic);
         return;
     }
 
@@ -1497,10 +2000,11 @@ void sw(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
                
                 int index = imm_value/4 + sp_counter;
                 if (!isValidSpIndex(index, "sw(sp+imm)")) {
-                    exit(-1);
+                    return;
                 }
                 sp_list[index] = data_rs2->value;
                 statsRecordStackAccess(true, index);
+                debugCheckWatchpoint(true, effective_address, data_rs2->value, table);
                 printf("sp_list[%d]=%d\n", index, sp_list[index]);
                 printf("Almacenado el valor %d de %s en el índice de stack %d\n", data_rs2->value, data_rs2->mnemonic, index);
                 for (int i = 98; i <= 120; i++) {  // Asume que 'sp' es el índice del último elemento usado en el stack
@@ -1509,21 +2013,9 @@ void sw(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
 
                 return;
         }
-
-        else {
-            printf("rs2(%s){%d} <- rs1(%s){%d}\n", data_rs2->mnemonic, data_rs2->value, data_rs1->mnemonic, data_rs1->value);
-
-            int framebuffer_index = effective_address;
-            if (framebuffer_index >= 0 && framebuffer_index < FRAMEBUFFER_SIZE) {
-                color_gp = data_rs2->value;
-                colores_guardados[framebuffer_index] = color_gp;
-                updateGraphics(renderer, 0, 0, 0);
-                return;
-            }
-
-            data_rs1->value = data_rs2->value;
-            return;
-        }
+        data_rs1->value = data_rs2->value;
+        debugCheckWatchpoint(true, effective_address, data_rs2->value, table);
+        return;
     } 
 
 
@@ -1532,6 +2024,7 @@ void sw(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
 
         // Si existe, actualizamos el valor
         data_memory->valor = data_rs2->value;
+        debugCheckWatchpoint(true, effective_address, data_rs2->value, table);
         printf("Almacenado el valor %d de %s en la dirección de memoria %d\n", data_rs2->value, data_rs2->mnemonic, effective_address);
 
     }
@@ -1673,6 +2166,13 @@ void jalr(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario
 
         int return_pc = PC + 4;
         int target_pc = data_rs1->value + imm_value;
+        bool is_return = (strcmp(data_rs1->mnemonic, "ra") == 0 && strcmp(data_rd->mnemonic, "zero") == 0);
+        bool is_call = (strcmp(data_rd->mnemonic, "ra") == 0);
+        if (is_return) {
+            statsPopCallFrame(target_pc);
+        } else if (is_call) {
+            statsPushCallFrame(PC, target_pc, return_pc);
+        }
         PC = target_pc;
 
         // jalr: rd recibe el PC anterior + 4 (si rd != zero).
@@ -1743,10 +2243,49 @@ void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH], int num_lineas, Instruct
     char opcode_func3[OPCODE_FUNC3_LENGTH];  // Array para almacenar la concatenación de opcode y func3
     Estructura_register *data_zero = find_register(registerTable, "00000");
 
+    edu_pipeline_emitted_events = 0;
+    edu_pipeline_truncated_notice = false;
 
-    for (int i = 0; i < 100000000; i++) {
+    long executed_instructions = 0;
+    uint64_t difftest_step = 0;
+    int initial_index = (PC - text_base_addr) / 4;
+    if (initial_index < 0) {
+        initial_index = 0;
+    }
+    if (initial_index >= num_lineas) {
+        initial_index = 0;
+    }
+
+    for (int i = initial_index; i < 100000000; i++) {
+        if (emulator_halt_requested) {
+            *quit = true;
+            break;
+        }
+        if (executed_instructions >= max_instructions) {
+            break;
+        }
+
         if (i < 0 || i >= num_lineas) {
             break;
+        }
+
+        if (!difftestCheckBoundaryStep(difftest_step, PC, registerTable)) {
+            *quit = true;
+            break;
+        }
+
+        if (debugCheckBreakpoint(PC, registerTable) && emulator_halt_requested) {
+            *quit = true;
+            break;
+        }
+
+        int executed_line = i;
+        int pc_before = PC;
+        const char *executed_mnemonic = "unknown";
+        const char *executed_type = "OTHER";
+        int regs_before[32] = {0};
+        if (debug_diff_enabled) {
+            captureRegisters(registerTable, regs_before);
         }
 
         statsRecordInstruction(i);
@@ -1762,72 +2301,72 @@ void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH], int num_lineas, Instruct
 
         handleSDLEvents(quit, dataTable, instructionTable, registerTable, coordTable);
 
-        if(*quit == true) break;
+        if(*quit == true || emulator_halt_requested) break;
+        int key_ascii = 0;
+        int key_status = 0;
         if(keystate[SDL_SCANCODE_1]){
-            pressed_key = 49;
-            KEY_STATUS_ADDRESS = 1;
+            key_ascii = 49;
+            key_status = 1;
         }
 
         else if(keystate[SDL_SCANCODE_2]){
-            pressed_key = 50;
-            KEY_STATUS_ADDRESS = 1;
+            key_ascii = 50;
+            key_status = 1;
 
         }
 
         else if(keystate[SDL_SCANCODE_W]){
-            pressed_key = 119;
-            KEY_STATUS_ADDRESS = 1;
+            key_ascii = 119;
+            key_status = 1;
 
         }
 
         else if(keystate[SDL_SCANCODE_S]){
-            pressed_key = 115;
-            KEY_STATUS_ADDRESS = 1;
+            key_ascii = 115;
+            key_status = 1;
 
         }
 
         else if(keystate[SDL_SCANCODE_O]){
-            pressed_key = 111;
-            KEY_STATUS_ADDRESS = 1;
+            key_ascii = 111;
+            key_status = 1;
 
         }
 
         else if(keystate[SDL_SCANCODE_L]){
-            pressed_key = 108;
-            KEY_STATUS_ADDRESS = 1;
+            key_ascii = 108;
+            key_status = 1;
 
         }
 
 
         else if(keystate[SDL_SCANCODE_A]){
-            pressed_key = 97;
-            KEY_STATUS_ADDRESS = 1;
+            key_ascii = 97;
+            key_status = 1;
 
         }
 
         else if(keystate[SDL_SCANCODE_D]){
-            pressed_key = 100;
-            KEY_STATUS_ADDRESS = 1;
+            key_ascii = 100;
+            key_status = 1;
 
         }
 
         else if(keystate[SDL_SCANCODE_T]){
-            pressed_key = 116;
-            KEY_STATUS_ADDRESS = 1;
+            key_ascii = 116;
+            key_status = 1;
 
         }
 
         else if(keystate[SDL_SCANCODE_Y]){
-            pressed_key = 121;
-            KEY_STATUS_ADDRESS = 1;
+            key_ascii = 121;
+            key_status = 1;
 
         }
 
-        else{
-            pressed_key = 0;
-            KEY_STATUS_ADDRESS = 0;
-
-        }
+        pressed_key = key_ascii;
+        KEY_STATUS_ADDRESS = key_status;
+        mmioKeyboardSetState(mmio_bus, MMIO_KEYBOARD_BASE, key_ascii, key_status);
 
 
         printf("Numero de linea:%d\n",i+3);
@@ -1854,36 +2393,57 @@ void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH], int num_lineas, Instruct
 
         // Comienza la validación del opcode
         if (strcmp(opcode, "0010111") == 0) {
+            executed_mnemonic = "auipc";
+            executed_type = "U";
             auipc(lineas,i,registerTable);
             PC = PC + 4;
 
-            i = (PC-text_init)/4-1;
+            i = (PC-text_base_addr)/4-1;
 
         } else if (strcmp(opcode, "0110111") == 0) {
+            executed_mnemonic = "lui";
+            executed_type = "U";
             lui(lineas,i,registerTable);
             PC = PC + 4;
 
-            i = (PC-text_init)/4-1;
+            i = (PC-text_base_addr)/4-1;
 
         } else if (strcmp(opcode, "1101111") == 0) {
+            executed_mnemonic = "jal";
+            executed_type = "J";
             printf("La operación es: jal\n");
             jal(lineas, i, registerTable); // Aquí 0 es el número de línea
-            i = (PC-text_init)/4-1;
+            i = (PC-text_base_addr)/4-1;
+
+        } else if (strcmp(opcode, "1110011") == 0) {
+            executed_type = "SYSTEM";
+            if (isEcallInstruction(lineas[i])) {
+                executed_mnemonic = "ecall";
+                ecall(registerTable);
+            } else {
+                executed_mnemonic = "system-nop";
+            }
+            PC = PC + 4;
+            i = (PC-text_base_addr)/4-1;
 
         } else if (strcmp(opcode, "0110011") == 0 && strcmp(func3, "100") != 0 &&  strcmp(func3, "001") != 0) {
             // Distinguir entre 'add' y 'sub' basado en funct7
             if (strcmp(funct7, "0000000") == 0) {
+                executed_mnemonic = "add";
+                executed_type = "R";
                 add(lineas, i, registerTable, coordTable); // Aquí 0 es el número de línea
                 PC = PC + 4;
 
-                i = (PC-text_init)/4-1;
+                i = (PC-text_base_addr)/4-1;
 
 
             } else if (strcmp(funct7, "0100000") == 0) {
+                executed_mnemonic = "sub";
+                executed_type = "R";
                 sub(lineas, i, registerTable); // Aquí 0 es el número de línea
                 PC = PC + 4;
 
-                i = (PC-text_init)/4-1;
+                i = (PC-text_base_addr)/4-1;
 
 
             } else {
@@ -1898,11 +2458,13 @@ void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH], int num_lineas, Instruct
 
                 char *instruccion = data_instruction->instrMnemonic;
                 char *tipo_instruccion = data_instruction->instrType;
+                executed_mnemonic = instruccion;
+                executed_type = tipo_instruccion;
 
              if (strcmp(instruccion, "ecall") == 0) {
                     ecall(registerTable);
                     PC = PC+4;
-                    i = (PC-text_init)/4-1;
+                    i = (PC-text_base_addr)/4-1;
 
 
 
@@ -1910,7 +2472,7 @@ void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH], int num_lineas, Instruct
                 }
                 if (strcmp(tipo_instruccion, "R") == 0) {
                     instruction_r(lineas, i, registerTable, instruccion);
-                    i = (PC-text_init)/4-1;
+                    i = (PC-text_base_addr)/4-1;
 
 
 
@@ -1918,14 +2480,14 @@ void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH], int num_lineas, Instruct
 
                 else if (strcmp(tipo_instruccion, "I") == 0) {
                     instruction_i(lineas, i, registerTable, instruccion, dataTable);
-                    i = (PC-text_init)/4-1;
+                    i = (PC-text_base_addr)/4-1;
 
 
                 }
 
                 else if (strcmp(tipo_instruccion, "S") == 0) {
                     instruction_s(lineas, i, registerTable, instruccion, dataTable);
-                    i = (PC-text_init)/4-1;
+                    i = (PC-text_base_addr)/4-1;
 
 
 
@@ -1933,7 +2495,7 @@ void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH], int num_lineas, Instruct
 
                 else if (strcmp(tipo_instruccion, "SB") == 0) {
                     instruction_sb(lineas, i, registerTable, instruccion);
-                    i = (PC-text_init)/4-1;
+                    i = (PC-text_base_addr)/4-1;
 
 
                 }
@@ -1945,10 +2507,19 @@ void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH], int num_lineas, Instruct
             }
         }
 
+        debugEmitRegisterDiff(regs_before, registerTable, pc_before, PC);
+        emitEducationalTrace(lineas[executed_line], opcode, executed_mnemonic, executed_type, pc_before, PC);
+        if (emulator_halt_requested) {
+            *quit = true;
+            break;
+        }
         maybeRenderFramebuffer(renderer, false);
         statsMaybeReport(false);
+        executed_instructions++;
+        difftest_step++;
     }
 
     maybeRenderFramebuffer(renderer, true);
     statsMaybeReport(true);
+    debugDumpRegisterFile("final", registerTable);
 }
