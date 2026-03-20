@@ -10,6 +10,17 @@ Uint32 render_interval_ms = 16;
 Uint32 last_render_ticks = 0;
 bool framebuffer_dirty = true;
 
+enum {
+    FORMAT_R = 0,
+    FORMAT_I = 1,
+    FORMAT_S = 2,
+    FORMAT_SB = 3,
+    FORMAT_U = 4,
+    FORMAT_J = 5,
+    FORMAT_OTHER = 6,
+    FORMAT_COUNT = 7
+};
+
 typedef struct {
     bool enabled;
     SDL_Window *window;
@@ -31,9 +42,63 @@ typedef struct {
     double max_render_ms;
     Uint64 total_render_samples;
     Uint64 interval_render_samples;
+    Uint64 format_counts[FORMAT_COUNT];
+    Uint64 reg_reads[32];
+    Uint64 reg_writes[32];
+    int stack_sp_initial;
+    int stack_sp_min;
+    int stack_sp_max;
+    Uint64 stack_sp_adjustments;
+    Uint64 stack_reads;
+    Uint64 stack_writes;
+    int stack_index_min;
+    int stack_index_max;
+    bool stack_index_seen;
+    bool final_summary_emitted;
 } RuntimeStats;
 
 static RuntimeStats runtime_stats = {0};
+
+static int parseBinaryField(const char *line_bits, int start, int len) {
+    int value = 0;
+    for (int i = 0; i < len; ++i) {
+        value <<= 1;
+        if (line_bits[start + i] == '1') {
+            value |= 1;
+        }
+    }
+    return value;
+}
+
+static void statsRecordRegisterRead(int reg_index) {
+    if (!runtime_stats.enabled) {
+        return;
+    }
+    if (reg_index < 0 || reg_index >= 32) {
+        return;
+    }
+    runtime_stats.reg_reads[reg_index]++;
+}
+
+static void statsRecordRegisterWrite(int reg_index) {
+    if (!runtime_stats.enabled) {
+        return;
+    }
+    if (reg_index < 0 || reg_index >= 32) {
+        return;
+    }
+    runtime_stats.reg_writes[reg_index]++;
+}
+
+static void statsRecordInstructionFormat(int format_index) {
+    if (!runtime_stats.enabled) {
+        return;
+    }
+    if (format_index < 0 || format_index >= FORMAT_COUNT) {
+        format_index = FORMAT_OTHER;
+    }
+    runtime_stats.format_counts[format_index]++;
+}
 
 void statsInit(bool enabled, int num_lines, SDL_Window *stats_window) {
     memset(&runtime_stats, 0, sizeof(runtime_stats));
@@ -47,6 +112,9 @@ void statsInit(bool enabled, int num_lines, SDL_Window *stats_window) {
     runtime_stats.perf_frequency = (double)SDL_GetPerformanceFrequency();
     runtime_stats.start_counter = SDL_GetPerformanceCounter();
     runtime_stats.last_report_counter = runtime_stats.start_counter;
+    runtime_stats.stack_sp_initial = sp_counter;
+    runtime_stats.stack_sp_min = sp_counter;
+    runtime_stats.stack_sp_max = sp_counter;
     runtime_stats.pc_hits = (Uint64 *)calloc((size_t)num_lines, sizeof(Uint64));
     if (runtime_stats.pc_hits == NULL) {
         fprintf(stderr, "No se pudieron reservar contadores para hotspots en --stats.\n");
@@ -67,6 +135,114 @@ void statsRecordInstruction(int line_index) {
     runtime_stats.interval_instructions++;
     if (runtime_stats.pc_hits != NULL && line_index >= 0 && line_index < runtime_stats.num_lines) {
         runtime_stats.pc_hits[line_index]++;
+    }
+}
+
+void statsRecordDecodedInstruction(const char *line_bits) {
+    if (!runtime_stats.enabled || line_bits == NULL) {
+        return;
+    }
+
+    // Las lineas de texto contienen 32 bits + salto de linea opcional.
+    if (strlen(line_bits) < 32) {
+        return;
+    }
+
+    char opcode[8];
+    memcpy(opcode, line_bits + 25, 7);
+    opcode[7] = '\0';
+
+    int rd = parseBinaryField(line_bits, 20, 5);
+    int rs1 = parseBinaryField(line_bits, 12, 5);
+    int rs2 = parseBinaryField(line_bits, 7, 5);
+
+    if (strcmp(opcode, "0110011") == 0) {
+        statsRecordInstructionFormat(FORMAT_R);
+        statsRecordRegisterRead(rs1);
+        statsRecordRegisterRead(rs2);
+        statsRecordRegisterWrite(rd);
+        return;
+    }
+
+    if (strcmp(opcode, "0010011") == 0 || strcmp(opcode, "0000011") == 0 || strcmp(opcode, "1100111") == 0) {
+        statsRecordInstructionFormat(FORMAT_I);
+        statsRecordRegisterRead(rs1);
+        statsRecordRegisterWrite(rd);
+        return;
+    }
+
+    if (strcmp(opcode, "1110011") == 0) {
+        // ecall/ebreak: contamos como formato I, pero sin lecturas/escrituras de campos.
+        statsRecordInstructionFormat(FORMAT_I);
+        return;
+    }
+
+    if (strcmp(opcode, "0100011") == 0) {
+        statsRecordInstructionFormat(FORMAT_S);
+        statsRecordRegisterRead(rs1);
+        statsRecordRegisterRead(rs2);
+        return;
+    }
+
+    if (strcmp(opcode, "1100011") == 0) {
+        statsRecordInstructionFormat(FORMAT_SB);
+        statsRecordRegisterRead(rs1);
+        statsRecordRegisterRead(rs2);
+        return;
+    }
+
+    if (strcmp(opcode, "0110111") == 0 || strcmp(opcode, "0010111") == 0) {
+        statsRecordInstructionFormat(FORMAT_U);
+        statsRecordRegisterWrite(rd);
+        return;
+    }
+
+    if (strcmp(opcode, "1101111") == 0) {
+        statsRecordInstructionFormat(FORMAT_J);
+        statsRecordRegisterWrite(rd);
+        return;
+    }
+
+    statsRecordInstructionFormat(FORMAT_OTHER);
+}
+
+void statsRecordStackPointer(int current_sp_counter) {
+    if (!runtime_stats.enabled) {
+        return;
+    }
+
+    runtime_stats.stack_sp_adjustments++;
+    if (current_sp_counter < runtime_stats.stack_sp_min) {
+        runtime_stats.stack_sp_min = current_sp_counter;
+    }
+    if (current_sp_counter > runtime_stats.stack_sp_max) {
+        runtime_stats.stack_sp_max = current_sp_counter;
+    }
+}
+
+void statsRecordStackAccess(bool is_write, int stack_index) {
+    if (!runtime_stats.enabled) {
+        return;
+    }
+
+    if (is_write) {
+        runtime_stats.stack_writes++;
+    } else {
+        runtime_stats.stack_reads++;
+    }
+
+    if (!runtime_stats.stack_index_seen) {
+        runtime_stats.stack_index_min = stack_index;
+        runtime_stats.stack_index_max = stack_index;
+        runtime_stats.stack_index_seen = true;
+        return;
+    }
+
+    if (stack_index < runtime_stats.stack_index_min) {
+        runtime_stats.stack_index_min = stack_index;
+    }
+    if (stack_index > runtime_stats.stack_index_max) {
+        runtime_stats.stack_index_max = stack_index;
     }
 }
 
@@ -197,7 +373,7 @@ void statsMaybeReport(bool force) {
 
     fprintf(stdout,
             "[stats] IPS: %.0f | FPS: %.1f | Branches tomados: %.2f%% (%llu/%llu) | "
-            "Latencia render avg/max: %.3f/%.3f ms | Hotspots: %s\n",
+            "Latencia render avg/max: %.3f/%.3f ms | Hotspots: %s | SP: %d\n",
             ips,
             fps,
             branch_taken_pct,
@@ -205,8 +381,55 @@ void statsMaybeReport(bool force) {
             (unsigned long long)runtime_stats.total_branches,
             avg_render_ms,
             runtime_stats.max_render_ms,
-            hotspots);
+            hotspots,
+            sp_counter);
     fflush(stdout);
+
+    if (force && !runtime_stats.final_summary_emitted) {
+        fprintf(stdout,
+                "[stats-final] formats R=%llu I=%llu S=%llu SB=%llu U=%llu J=%llu OTHER=%llu\n",
+                (unsigned long long)runtime_stats.format_counts[FORMAT_R],
+                (unsigned long long)runtime_stats.format_counts[FORMAT_I],
+                (unsigned long long)runtime_stats.format_counts[FORMAT_S],
+                (unsigned long long)runtime_stats.format_counts[FORMAT_SB],
+                (unsigned long long)runtime_stats.format_counts[FORMAT_U],
+                (unsigned long long)runtime_stats.format_counts[FORMAT_J],
+                (unsigned long long)runtime_stats.format_counts[FORMAT_OTHER]);
+
+        fprintf(stdout, "[stats-final] regs-read");
+        for (int reg = 0; reg < 32; ++reg) {
+            fprintf(stdout, " x%d=%llu", reg, (unsigned long long)runtime_stats.reg_reads[reg]);
+        }
+        fputc('\n', stdout);
+
+        fprintf(stdout, "[stats-final] regs-write");
+        for (int reg = 0; reg < 32; ++reg) {
+            fprintf(stdout, " x%d=%llu", reg, (unsigned long long)runtime_stats.reg_writes[reg]);
+        }
+        fputc('\n', stdout);
+
+        int max_depth_from_initial = runtime_stats.stack_sp_max - runtime_stats.stack_sp_initial;
+        if ((runtime_stats.stack_sp_initial - runtime_stats.stack_sp_min) > max_depth_from_initial) {
+            max_depth_from_initial = runtime_stats.stack_sp_initial - runtime_stats.stack_sp_min;
+        }
+
+        fprintf(stdout,
+                "[stats-final] stack sp_initial=%d sp_current=%d sp_min=%d sp_max=%d max_depth=%d "
+                "adjusts=%llu reads=%llu writes=%llu idx_min=%d idx_max=%d\n",
+                runtime_stats.stack_sp_initial,
+                sp_counter,
+                runtime_stats.stack_sp_min,
+                runtime_stats.stack_sp_max,
+                max_depth_from_initial,
+                (unsigned long long)runtime_stats.stack_sp_adjustments,
+                (unsigned long long)runtime_stats.stack_reads,
+                (unsigned long long)runtime_stats.stack_writes,
+                runtime_stats.stack_index_seen ? runtime_stats.stack_index_min : runtime_stats.stack_sp_initial,
+                runtime_stats.stack_index_seen ? runtime_stats.stack_index_max : runtime_stats.stack_sp_initial);
+
+        fflush(stdout);
+        runtime_stats.final_summary_emitted = true;
+    }
 
     if (runtime_stats.window != NULL) {
         char title[256];
@@ -956,6 +1179,7 @@ void addi(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario
                 if (!isValidSpIndex(sp_counter, "addi(sp,sp,imm)")) {
                     exit(-1);
                 }
+                statsRecordStackPointer(sp_counter);
 
             }
 
@@ -1070,6 +1294,7 @@ void lw (char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_
                 }
 
                 data_rd->value = sp_list[index];
+                statsRecordStackAccess(false, index);
 
 
                 printf("Cargado el valor de %d en el registro %s del sp_list[%d]\n", sp_list[index], data_rd->mnemonic,index);
@@ -1275,6 +1500,7 @@ void sw(char lineas[MAX_LINES][MAX_LINE_LENGTH], int numero_linea, Diccionario_r
                     exit(-1);
                 }
                 sp_list[index] = data_rs2->value;
+                statsRecordStackAccess(true, index);
                 printf("sp_list[%d]=%d\n", index, sp_list[index]);
                 printf("Almacenado el valor %d de %s en el índice de stack %d\n", data_rs2->value, data_rs2->mnemonic, index);
                 for (int i = 98; i <= 120; i++) {  // Asume que 'sp' es el índice del último elemento usado en el stack
@@ -1524,6 +1750,7 @@ void validator(char lineas[MAX_LINES][MAX_LINE_LENGTH], int num_lineas, Instruct
         }
 
         statsRecordInstruction(i);
+        statsRecordDecodedInstruction(lineas[i]);
 
         printf("\n\n#########################################################################################\n");
 

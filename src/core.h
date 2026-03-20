@@ -159,8 +159,11 @@ int tracePrintf(const char *fmt, ...);
 void statsInit(bool enabled, int num_lines, SDL_Window *window);
 void statsShutdown(void);
 void statsRecordInstruction(int line_index);
+void statsRecordDecodedInstruction(const char *line_bits);
 void statsRecordBranch(bool taken);
 void statsRecordRender(double render_ms);
+void statsRecordStackPointer(int current_sp_counter);
+void statsRecordStackAccess(bool is_write, int stack_index);
 void statsMaybeReport(bool force);
 
 // decode.c
