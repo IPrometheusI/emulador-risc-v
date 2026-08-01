@@ -10,7 +10,7 @@ para ejecutar Pong, Bomberman y programas RISC-V personalizados.
 ![SDL2](https://img.shields.io/badge/render-SDL2-0b7285)
 ![Tests](https://img.shields.io/badge/tests-passing-success)
 
-<img src="docs/images/pong.svg" alt="Pong ejecutándose en el emulador RISC-V" width="820">
+<img src="docs/images/bomberman.svg" alt="Bomberman ejecutándose en el emulador RISC-V" width="820">
 
 </div>
 
