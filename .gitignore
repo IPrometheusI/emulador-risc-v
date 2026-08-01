@@ -4,3 +4,7 @@ salida
 *.swp
 .DS_Store
 *.plist
+
+# Caché generada por Python
+__pycache__/
+*.py[cod]
