@@ -2,3 +2,5 @@ build/
 salida
 *~
 *.swp
+.DS_Store
+*.plist
